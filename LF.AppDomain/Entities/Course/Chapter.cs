@@ -49,6 +49,7 @@ public sealed class Chapter
 
     private void ReorderLesson(int lessonId, int delta)
     {
+        _lessons.Sort((left, right) => left.SortOrder.CompareTo(right.SortOrder));
         var index = _lessons.FindIndex(l => l.Id == lessonId);
         if (index < 0)
             throw new InvalidOperationException($"Lesson {lessonId} not found on this chapter.");
