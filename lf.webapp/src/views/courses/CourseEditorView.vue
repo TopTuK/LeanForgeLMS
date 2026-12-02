@@ -28,6 +28,7 @@ import {
   moveLesson,
   removeLesson,
   publishCourse,
+  updateCourse,
 } from '@/services/courseService';
 import StudioShell from '@/components/courses/studio/StudioShell.vue';
 import StudioButton from '@/components/courses/studio/StudioButton.vue';
@@ -52,6 +53,11 @@ const coverImageUrl = ref('');
 const addChapterModalShown = ref(false);
 const submittingChapter = ref(false);
 const submittingLesson = ref(false);
+
+const editingCourseTitle = ref(false);
+const courseTitleDraft = ref('');
+const courseTitleRef = ref(null);
+const savingCourseTitle = ref(false);
 
 const editingChapterId = ref(null);
 const editingChapterTitle = ref('');
@@ -91,13 +97,13 @@ onBeforeUnmount(() => {
   if (coverImageUrl.value) URL.revokeObjectURL(coverImageUrl.value);
 });
 
-async function runMutation(action) {
+async function runMutation(action, conflictMessage = null) {
   errorMessage.value = '';
   try {
     course.value = await action();
     return true;
   } catch (err) {
-    if (err.response?.status === 409) errorMessage.value = t('courses.editor.publish_error');
+    if (err.response?.status === 409) errorMessage.value = conflictMessage ?? t('courses.editor.publish_error');
     else if (err.response?.status === 403) errorMessage.value = t('courses.editor.forbidden');
     else errorMessage.value = t('courses.editor.save_error');
     return false;
@@ -174,6 +180,53 @@ async function onLessonsReorder(chapter, newLessons) {
     await loadCourse();
   } finally {
     reordering.value = false;
+  }
+}
+
+async function startRenameCourse() {
+  if (course.value?.isPublished || savingCourseTitle.value) return;
+  editingCourseTitle.value = true;
+  courseTitleDraft.value = course.value.title;
+  await nextTick();
+  courseTitleRef.value?.focus();
+  courseTitleRef.value?.select();
+}
+
+function cancelRenameCourse() {
+  if (savingCourseTitle.value) return;
+  editingCourseTitle.value = false;
+  courseTitleDraft.value = '';
+}
+
+async function confirmRenameCourse() {
+  if (savingCourseTitle.value || !course.value) return;
+  const title = courseTitleDraft.value.trim();
+  if (!title || title === course.value.title) {
+    cancelRenameCourse();
+    return;
+  }
+
+  const current = course.value;
+  savingCourseTitle.value = true;
+  try {
+    const ok = await runMutation(() => updateCourse(courseId, {
+      title,
+      shortIntroduction: current.shortIntroduction,
+      description: current.description,
+      categoryId: current.categoryId,
+      coverType: current.coverType,
+      coverColor: current.coverType === 'Color' ? current.coverColor : null,
+      coverImageStorageObjectId: null,
+      pricingType: current.pricingType,
+      price: current.pricingType === 'Paid' ? current.price : null,
+      enrollmentMode: current.enrollmentMode,
+    }), t('courses.settings.conflict_error'));
+    if (ok) {
+      editingCourseTitle.value = false;
+      courseTitleDraft.value = '';
+    }
+  } finally {
+    savingCourseTitle.value = false;
   }
 }
 
@@ -336,7 +389,36 @@ const lessonCount = computed(() => (
             />
             {{ $t('courses.editor.eyebrow') }}
           </p>
-          <h1>{{ course.title }}</h1>
+          <h1>
+            <input
+              v-if="editingCourseTitle"
+              ref="courseTitleRef"
+              v-model="courseTitleDraft"
+              class="studio-inline-input studio-course-title__input"
+              :aria-label="$t('courses.create.field_title')"
+              maxlength="200"
+              @keydown.enter.prevent="confirmRenameCourse"
+              @keydown.escape.prevent="cancelRenameCourse"
+              @blur="confirmRenameCourse"
+            >
+            <button
+              v-else-if="!course.isPublished"
+              type="button"
+              class="studio-course-title"
+              :title="$t('courses.editor.rename_course')"
+              @click="startRenameCourse"
+            >
+              <span>{{ course.title }}</span>
+              <Pencil
+                class="studio-course-title__edit"
+                :size="17"
+                aria-hidden="true"
+              />
+            </button>
+            <template v-else>
+              {{ course.title }}
+            </template>
+          </h1>
           <p class="studio-topbar__meta">
             <span
               class="studio-badge"
@@ -774,6 +856,46 @@ const lessonCount = computed(() => (
   font-weight: 700;
   letter-spacing: -0.03em;
   line-height: 1.15;
+}
+
+.studio-course-title {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.55rem;
+  max-width: 100%;
+  padding: 0;
+  border: 0;
+  border-radius: 0.35rem;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  letter-spacing: inherit;
+  text-align: left;
+  cursor: text;
+}
+
+.studio-course-title span {
+  overflow-wrap: anywhere;
+}
+
+.studio-course-title__edit {
+  flex-shrink: 0;
+  opacity: 0;
+  color: var(--color-ink-faint);
+  transition: opacity 0.12s ease;
+}
+
+.studio-course-title:hover .studio-course-title__edit,
+.studio-course-title:focus-visible .studio-course-title__edit {
+  opacity: 1;
+}
+
+.studio-course-title__input {
+  max-width: 38rem;
+  padding: 0.35rem 0.5rem;
+  font-size: inherit;
+  font-weight: inherit;
+  letter-spacing: inherit;
 }
 
 .studio-topbar__meta {
