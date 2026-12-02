@@ -484,6 +484,7 @@
             "collapse_chapter": "Collapse chapter",
             "expand_chapter": "Expand chapter",
             "rename_chapter": "Rename",
+            "rename_course": "Rename course",
             "move_up": "Move up",
             "move_down": "Move down",
             "drag_chapter": "Drag to reorder chapter",
