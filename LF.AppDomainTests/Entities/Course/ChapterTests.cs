@@ -49,6 +49,34 @@ public class ChapterTests
     }
 
     [Fact]
+    public void MoveLessonUp_AfterReloadWithDifferentListOrder_UsesSortOrder()
+    {
+        // Arrange
+        CreateCourseWithChapter(out var chapter);
+        var first = chapter.AddLesson("Lesson 1");
+        var second = chapter.AddLesson("Lesson 2");
+        var third = chapter.AddLesson("Lesson 3");
+        EntityIdSetter.SetId(first, 1);
+        EntityIdSetter.SetId(second, 2);
+        EntityIdSetter.SetId(third, 3);
+        chapter.MoveLessonUp(third.Id);
+
+        var lessons = (List<Lesson>)typeof(Chapter)
+            .GetField("_lessons", System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic)!
+            .GetValue(chapter)!;
+        lessons.Sort((left, right) => left.Id.CompareTo(right.Id));
+
+        // Act
+        chapter.MoveLessonUp(third.Id);
+
+        // Assert
+        Assert.Equal([third, first, second], chapter.Lessons);
+        Assert.Equal(1, third.SortOrder);
+        Assert.Equal(2, first.SortOrder);
+        Assert.Equal(3, second.SortOrder);
+    }
+
+    [Fact]
     public void MoveLessonDown_AtBottom_NoOp()
     {
         // Arrange
