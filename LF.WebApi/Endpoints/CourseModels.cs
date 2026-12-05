@@ -2,6 +2,7 @@ using FluentValidation;
 using LF.AppDomain.Models.Course.Enums;
 using LF.AppDomain.Models.Storage.Enums;
 using LF.Application.Services.Scorm;
+using Microsoft.AspNetCore.Http;
 
 namespace LF.WebApi.Endpoints;
 
@@ -64,6 +65,33 @@ public sealed record CourseSummaryResponse(
     string EnrollmentMode);
 
 public sealed record PagedCoursesResponse(IReadOnlyList<CourseSummaryResponse> Items, int TotalCount, int Page, int PageSize);
+
+public sealed class ImportCourseForm
+{
+    public IFormFile? File { get; set; }
+    public string? Title { get; set; }
+    public string? ShortIntroduction { get; set; }
+    public string? Description { get; set; }
+    public int CategoryId { get; set; }
+    public string? CoverType { get; set; }
+    public string? CoverColor { get; set; }
+    public int? CoverImageStorageObjectId { get; set; }
+    public string? PricingType { get; set; }
+    public decimal? Price { get; set; }
+    public string? EnrollmentMode { get; set; }
+
+    public CreateCourseRequest ToRequest() => new(
+        Title ?? string.Empty,
+        ShortIntroduction ?? string.Empty,
+        Description ?? string.Empty,
+        CategoryId,
+        CoverType ?? string.Empty,
+        CoverColor,
+        CoverImageStorageObjectId,
+        PricingType ?? string.Empty,
+        Price,
+        EnrollmentMode ?? string.Empty);
+}
 
 public sealed record CreateCourseRequest(
     string Title,

@@ -295,7 +295,7 @@ function handleSubmit() {
       <StudioButton
         type="submit"
         variant="primary"
-        :disabled="submitting"
+        :disabled="submitting || !canSubmit"
       >
         {{ submitting ? submittingLabel : submitLabel }}
       </StudioButton>

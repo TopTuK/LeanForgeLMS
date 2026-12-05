@@ -86,19 +86,16 @@ public sealed class CourseEndpoints : IEndpointGroup
         });
 
         group.MapPost("/import", async Task<Results<Created<CourseDetailResponse>, UnauthorizedHttpResult, ValidationProblem>>
-            ([FromForm] IFormFile file, [FromForm] int categoryId, ClaimsPrincipal user, IScormCourseImportService importService, CancellationToken ct) =>
+            ([FromForm] ImportCourseForm form, ClaimsPrincipal user, IScormCourseImportService importService, CancellationToken ct) =>
         {
             var userId = user.GetUserId();
             if (userId is null) return TypedResults.Unauthorized();
 
-            if (categoryId <= 0)
-            {
-                return TypedResults.ValidationProblem(new Dictionary<string, string[]>
-                {
-                    ["categoryId"] = ["Category is required."],
-                });
-            }
+            var request = form.ToRequest();
+            var validation = new CreateCourseRequestValidator().Validate(request);
+            if (!validation.IsValid) return TypedResults.ValidationProblem(validation.ToDictionary());
 
+            var file = form.File;
             if (file is null || file.Length == 0 || file.Length > ScormPackageUpload.MaxSizeBytes || !IsZipFile(file))
             {
                 return TypedResults.ValidationProblem(new Dictionary<string, string[]>
@@ -107,10 +104,26 @@ public sealed class CourseEndpoints : IEndpointGroup
                 });
             }
 
+            var coverType = Enum.Parse<CourseCoverType>(request.CoverType, ignoreCase: true);
+            var pricingType = Enum.Parse<CoursePricingType>(request.PricingType, ignoreCase: true);
+            var details = new CreateCourseDto
+            {
+                Title = request.Title,
+                ShortIntroduction = request.ShortIntroduction,
+                Description = request.Description,
+                CategoryId = request.CategoryId,
+                CoverType = coverType,
+                CoverColor = coverType == CourseCoverType.Color ? Enum.Parse<CourseCoverColor>(request.CoverColor!, ignoreCase: true) : null,
+                CoverImageStorageObjectId = coverType == CourseCoverType.Image ? request.CoverImageStorageObjectId : null,
+                PricingType = pricingType,
+                Price = pricingType == CoursePricingType.Paid ? request.Price : null,
+                EnrollmentMode = Enum.Parse<CourseEnrollmentMode>(request.EnrollmentMode, ignoreCase: true),
+            };
+
             try
             {
                 await using var stream = file.OpenReadStream();
-                var course = await importService.ImportAsync(stream, categoryId, userId.Value, ct);
+                var course = await importService.ImportAsync(stream, details, userId.Value, ct);
                 return TypedResults.Created($"/api/courses/{course.Id}", ToDetailResponse(course));
             }
             catch (InvalidScormPackageException)
@@ -124,7 +137,7 @@ public sealed class CourseEndpoints : IEndpointGroup
             {
                 return TypedResults.ValidationProblem(new Dictionary<string, string[]>
                 {
-                    ["categoryId"] = ["Category not found."],
+                    ["categoryId"] = ["Category or cover image not found."],
                 });
             }
         }).DisableAntiforgery();

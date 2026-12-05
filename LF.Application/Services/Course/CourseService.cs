@@ -42,18 +42,7 @@ internal sealed class CourseService(
         var course = DomainCourse.Create(dto.Title, dto.ShortIntroduction, _htmlSanitizer.Sanitize(dto.Description), category, createdByUserId,
             _timeProvider.GetUtcNow().UtcDateTime, dto.PricingType, dto.Price, dto.EnrollmentMode);
 
-        switch (dto.CoverType)
-        {
-            case CourseCoverType.Color when dto.CoverColor is { } color:
-                course.SetColorCover(color);
-                break;
-            case CourseCoverType.Image when dto.CoverImageStorageObjectId is { } storageObjectId:
-                var storageObject = await _dbContext.StorageObjects.FirstOrDefaultAsync(s => s.Id == storageObjectId);
-                if (storageObject is null)
-                    throw new ArgumentException($"Storage object {storageObjectId} not found.", nameof(dto));
-                course.SetImageCover(storageObject);
-                break;
-        }
+        await ApplyCoverAsync(course, dto.CoverType, dto.CoverColor, dto.CoverImageStorageObjectId);
 
         _dbContext.Courses.Add(course);
         await _dbContext.SaveChangesAsync();
@@ -82,8 +71,12 @@ internal sealed class CourseService(
             description,
             category,
             createdByUserId,
-            _timeProvider.GetUtcNow().UtcDateTime);
-        course.SetColorCover(CourseCoverColor.Coral);
+            _timeProvider.GetUtcNow().UtcDateTime,
+            dto.PricingType,
+            dto.Price,
+            dto.EnrollmentMode);
+
+        await ApplyCoverAsync(course, dto.CoverType, dto.CoverColor, dto.CoverImageStorageObjectId);
 
         foreach (var chapterDto in dto.Chapters)
         {
@@ -101,6 +94,22 @@ internal sealed class CourseService(
         await _dbContext.SaveChangesAsync();
 
         return course.Adapt<CourseDetailDto>();
+    }
+
+    private async Task ApplyCoverAsync(DomainCourse course, CourseCoverType coverType, CourseCoverColor? coverColor, int? coverImageStorageObjectId)
+    {
+        switch (coverType)
+        {
+            case CourseCoverType.Color when coverColor is { } color:
+                course.SetColorCover(color);
+                break;
+            case CourseCoverType.Image when coverImageStorageObjectId is { } storageObjectId:
+                var storageObject = await _dbContext.StorageObjects.FirstOrDefaultAsync(s => s.Id == storageObjectId);
+                if (storageObject is null)
+                    throw new ArgumentException($"Storage object {storageObjectId} not found.", nameof(coverImageStorageObjectId));
+                course.SetImageCover(storageObject);
+                break;
+        }
     }
 
     public async Task<EnrollmentSummaryDto?> EnrollUserAsync(int courseId, int targetUserId, int actingUserId, bool isAdmin)

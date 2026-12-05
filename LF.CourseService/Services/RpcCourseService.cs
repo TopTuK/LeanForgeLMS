@@ -56,6 +56,12 @@ public class RpcCourseService(
             Title = request.Title,
             ShortIntroduction = request.ShortIntroduction,
             Description = request.Description,
+            CoverType = (LF.AppDomain.Models.Course.Enums.CourseCoverType)(int)request.CoverType,
+            CoverColor = (LF.AppDomain.Models.Course.Enums.CourseCoverColor)(int)request.CoverColor,
+            CoverImageStorageObjectId = request.CoverImageStorageObjectId,
+            PricingType = (LF.AppDomain.Models.Course.Enums.CoursePricingType)(int)request.PricingType,
+            Price = CourseReplyMappingConfig.ToPrice(request.PriceRub),
+            EnrollmentMode = (LF.AppDomain.Models.Course.Enums.CourseEnrollmentMode)(int)request.EnrollmentMode,
             Chapters = request.Chapters.Select(chapter => new ImportChapterDto
             {
                 Title = chapter.Title,

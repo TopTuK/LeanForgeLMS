@@ -168,6 +168,12 @@ message ImportCourseRequest {
   string short_introduction = 4;
   string description = 5;
   repeated ImportChapter chapters = 6;
+  CourseCoverType cover_type = 7;
+  CourseCoverColor cover_color = 8;
+  google.protobuf.Int32Value cover_image_storage_object_id = 9;
+  CoursePricingType pricing_type = 10;
+  google.protobuf.StringValue price_rub = 11;
+  CourseEnrollmentMode enrollment_mode = 12;
 }
 
 message ImportChapter {

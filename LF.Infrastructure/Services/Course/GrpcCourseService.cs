@@ -49,6 +49,12 @@ internal sealed class GrpcCourseService(ILogger<GrpcCourseService> logger,
             Title = dto.Title,
             ShortIntroduction = dto.ShortIntroduction,
             Description = dto.Description,
+            CoverType = (CourseCoverType)(int)dto.CoverType,
+            CoverColor = (CourseCoverColor)(dto.CoverColor is { } color ? (int)color : 0),
+            CoverImageStorageObjectId = dto.CoverImageStorageObjectId,
+            PricingType = (CoursePricingType)(int)dto.PricingType,
+            PriceRub = CourseReplyMappingConfig.ToText(dto.Price),
+            EnrollmentMode = (CourseEnrollmentMode)(int)dto.EnrollmentMode,
         };
 
         foreach (var chapter in dto.Chapters)

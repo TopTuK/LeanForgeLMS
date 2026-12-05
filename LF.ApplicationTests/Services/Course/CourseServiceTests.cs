@@ -1257,6 +1257,11 @@ public class CourseServiceTests
             ShortIntroduction = "Stay safe",
             Description = "Description",
             CategoryId = category.Id,
+            PricingType = CoursePricingType.Paid,
+            Price = 990m,
+            EnrollmentMode = CourseEnrollmentMode.Managed,
+            CoverType = CourseCoverType.Color,
+            CoverColor = CourseCoverColor.Ocean,
             Chapters =
             [
                 new ImportChapterDto
@@ -1277,11 +1282,11 @@ public class CourseServiceTests
         Assert.Equal("Stay safe", result.ShortIntroduction);
         Assert.Equal("safe:Description", result.Description);
         Assert.False(result.IsPublished);
-        Assert.Equal(CoursePricingType.Free, result.PricingType);
-        Assert.Null(result.Price);
-        Assert.Equal(CourseEnrollmentMode.Open, result.EnrollmentMode);
+        Assert.Equal(CoursePricingType.Paid, result.PricingType);
+        Assert.Equal(990m, result.Price);
+        Assert.Equal(CourseEnrollmentMode.Managed, result.EnrollmentMode);
         Assert.Equal(CourseCoverType.Color, result.CoverType);
-        Assert.Equal(CourseCoverColor.Coral, result.CoverColor);
+        Assert.Equal(CourseCoverColor.Ocean, result.CoverColor);
         Assert.Equal(7, result.CreatedByUserId);
         var chapter = Assert.Single(result.Chapters);
         Assert.Equal("Start", chapter.Title);
@@ -1320,5 +1325,55 @@ public class CourseServiceTests
 
         Assert.Equal("Safety", result.Description);
         Assert.Empty(Assert.Single(Assert.Single(result.Chapters).Lessons).Parts);
+    }
+
+    [Fact]
+    public async Task ImportCourseAsync_ImageCover_SetsImageCover()
+    {
+        var category = Category.Create("Backend");
+        EntityIdSetter.SetId(category, 4);
+        var storageObject = StorageObject.Create(StorageObjectType.Image, "images/a.png", "image/png", 100, 1, DateTime.UtcNow);
+        var service = CreateService([], [category], [storageObject], out _);
+        var dto = new ImportCourseDto
+        {
+            Title = "Safety",
+            ShortIntroduction = "Stay safe",
+            Description = "Description",
+            CategoryId = category.Id,
+            PricingType = CoursePricingType.Paid,
+            Price = 1500m,
+            EnrollmentMode = CourseEnrollmentMode.Open,
+            CoverType = CourseCoverType.Image,
+            CoverImageStorageObjectId = storageObject.Id,
+            Chapters = [new ImportChapterDto { Title = "Start", Lessons = [new ImportLessonDto { Title = "Welcome", Html = "<p>Hi</p>" }] }],
+        };
+
+        var result = await service.ImportCourseAsync(dto, createdByUserId: 1);
+
+        Assert.Equal(CoursePricingType.Paid, result.PricingType);
+        Assert.Equal(1500m, result.Price);
+        Assert.Equal(CourseCoverType.Image, result.CoverType);
+        Assert.Equal("images/a.png", result.CoverImageKey);
+        Assert.Equal("image/png", result.CoverImageContentType);
+    }
+
+    [Fact]
+    public async Task ImportCourseAsync_UnknownImageCover_ThrowsArgumentException()
+    {
+        var category = Category.Create("Backend");
+        EntityIdSetter.SetId(category, 4);
+        var service = CreateService([], [category], out _);
+        var dto = new ImportCourseDto
+        {
+            Title = "Safety",
+            ShortIntroduction = "Stay safe",
+            Description = "Description",
+            CategoryId = category.Id,
+            CoverType = CourseCoverType.Image,
+            CoverImageStorageObjectId = 999,
+            Chapters = [],
+        };
+
+        await Assert.ThrowsAsync<ArgumentException>(() => service.ImportCourseAsync(dto, createdByUserId: 1));
     }
 }
