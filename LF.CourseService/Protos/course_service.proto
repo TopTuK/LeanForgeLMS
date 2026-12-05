@@ -11,6 +11,8 @@ package course_service;
 service CourseServiceRpc {
   // Create a new draft course
   rpc CreateCourse (CreateCourseRequest) returns (CourseDetailReply);
+  // Create a draft course, its chapters and its lessons in one call
+  rpc ImportCourse (ImportCourseRequest) returns (CourseDetailReply);
   // Get a course by id, with its chapters and lessons
   rpc GetCourse (GetCourseRequest) returns (CourseDetailReply);
   // List courses, paged; scoped to the acting user's own courses unless they are an admin
@@ -157,6 +159,25 @@ message CreateCourseRequest {
   CoursePricingType pricing_type = 9;
   google.protobuf.StringValue price_rub = 10;
   CourseEnrollmentMode enrollment_mode = 11;
+}
+
+message ImportCourseRequest {
+  int32 category_id = 1;
+  int32 created_by_user_id = 2;
+  string title = 3;
+  string short_introduction = 4;
+  string description = 5;
+  repeated ImportChapter chapters = 6;
+}
+
+message ImportChapter {
+  string title = 1;
+  repeated ImportLesson lessons = 2;
+}
+
+message ImportLesson {
+  string title = 1;
+  string html = 2;
 }
 
 message GetCourseRequest {

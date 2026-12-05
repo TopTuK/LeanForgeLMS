@@ -38,7 +38,9 @@ public class CourseServiceTests
         IReadOnlyCollection<DomainCourse> courses,
         IReadOnlyCollection<Category> categories,
         IReadOnlyCollection<StorageObject> storageObjects,
-        out Mock<IAppDbContext> dbContextMock)
+        out Mock<IAppDbContext> dbContextMock,
+        Mock<IHtmlSanitizer>? sanitizer = null,
+        Mock<ICourseChangeTracker>? tracker = null)
     {
         var coursesMock = courses.ToList().BuildMockDbSet();
         var categoriesMock = categories.ToList().BuildMockDbSet();
@@ -50,7 +52,8 @@ public class CourseServiceTests
         dbContextMock.SetupGet(c => c.StorageObjects).Returns(storageObjectsMock.Object);
         dbContextMock.Setup(c => c.SaveChangesAsync(It.IsAny<CancellationToken>())).ReturnsAsync(1);
 
-        return new CourseService(NullLogger<CourseService>.Instance, dbContextMock.Object, TimeProvider.System, CreateSanitizerMock().Object, Mock.Of<IEnrollmentNotifier>(), Mock.Of<ICourseChangeTracker>());
+        return new CourseService(NullLogger<CourseService>.Instance, dbContextMock.Object, TimeProvider.System,
+            (sanitizer ?? CreateSanitizerMock()).Object, Mock.Of<IEnrollmentNotifier>(), (tracker ?? new Mock<ICourseChangeTracker>()).Object);
     }
 
     [Fact]
@@ -1220,5 +1223,102 @@ public class CourseServiceTests
 
         await Assert.ThrowsAsync<ArgumentException>(() => service.UpdateCourseDetailsAsync(course.Id,
             CreateUpdateDto(category.Id, CourseCoverType.Image, null, coverImageStorageObjectId: null), actingUserId: 1, isAdmin: false));
+    }
+
+    [Fact]
+    public async Task ImportCourseAsync_UnknownCategory_ThrowsArgumentException()
+    {
+        var service = CreateService([], [], out _);
+        var dto = new ImportCourseDto
+        {
+            Title = "Imported",
+            ShortIntroduction = "Short",
+            Description = "Description",
+            CategoryId = 999,
+            Chapters = [],
+        };
+
+        await Assert.ThrowsAsync<ArgumentException>(() => service.ImportCourseAsync(dto, createdByUserId: 1));
+    }
+
+    [Fact]
+    public async Task ImportCourseAsync_ValidOutline_PersistsDraftWithSanitizedTextPart()
+    {
+        var category = Category.Create("Backend");
+        EntityIdSetter.SetId(category, 4);
+        var sanitizer = new Mock<IHtmlSanitizer>();
+        sanitizer.Setup(s => s.Sanitize(It.IsAny<string?>())).Returns((string? html) =>
+            string.IsNullOrWhiteSpace(html) ? string.Empty : "safe:" + html);
+        var tracker = new Mock<ICourseChangeTracker>();
+        var service = CreateService([], [category], [], out var dbContextMock, sanitizer, tracker);
+        var dto = new ImportCourseDto
+        {
+            Title = "Safety",
+            ShortIntroduction = "Stay safe",
+            Description = "Description",
+            CategoryId = category.Id,
+            Chapters =
+            [
+                new ImportChapterDto
+                {
+                    Title = "Start",
+                    Lessons =
+                    [
+                        new ImportLessonDto { Title = "Welcome", Html = "<p>Hello</p>" },
+                        new ImportLessonDto { Title = "Empty", Html = "   " },
+                    ],
+                },
+            ],
+        };
+
+        var result = await service.ImportCourseAsync(dto, createdByUserId: 7);
+
+        Assert.Equal("Safety", result.Title);
+        Assert.Equal("Stay safe", result.ShortIntroduction);
+        Assert.Equal("safe:Description", result.Description);
+        Assert.False(result.IsPublished);
+        Assert.Equal(CoursePricingType.Free, result.PricingType);
+        Assert.Null(result.Price);
+        Assert.Equal(CourseEnrollmentMode.Open, result.EnrollmentMode);
+        Assert.Equal(CourseCoverType.Color, result.CoverType);
+        Assert.Equal(CourseCoverColor.Coral, result.CoverColor);
+        Assert.Equal(7, result.CreatedByUserId);
+        var chapter = Assert.Single(result.Chapters);
+        Assert.Equal("Start", chapter.Title);
+        Assert.Equal(2, chapter.Lessons.Count);
+        var welcome = chapter.Lessons[0];
+        Assert.Equal("Welcome", welcome.Title);
+        Assert.Equal(string.Empty, welcome.Content);
+        var part = Assert.Single(welcome.Parts);
+        Assert.Equal(LessonPartType.Text, part.PartType);
+        Assert.Equal("safe:<p>Hello</p>", part.Html);
+        Assert.Empty(chapter.Lessons[1].Parts);
+        dbContextMock.Verify(c => c.SaveChangesAsync(It.IsAny<CancellationToken>()), Times.Once);
+        tracker.Verify(t => t.TrackLessonChangeAsync(
+            It.IsAny<DomainCourse>(), It.IsAny<Lesson>(), It.IsAny<CourseContentChangeKind>(), It.IsAny<CancellationToken>()), Times.Never);
+    }
+
+    [Fact]
+    public async Task ImportCourseAsync_DescriptionSanitizedAway_UsesTitle()
+    {
+        var category = Category.Create("Backend");
+        EntityIdSetter.SetId(category, 4);
+        var sanitizer = new Mock<IHtmlSanitizer>();
+        sanitizer.Setup(s => s.Sanitize(It.IsAny<string?>())).Returns((string? html) =>
+            html is not null && html.Contains("script", StringComparison.Ordinal) ? string.Empty : html ?? string.Empty);
+        var service = CreateService([], [category], [], out _, sanitizer);
+        var dto = new ImportCourseDto
+        {
+            Title = "Safety",
+            ShortIntroduction = "Stay safe",
+            Description = "<script></script>",
+            CategoryId = category.Id,
+            Chapters = [new ImportChapterDto { Title = "Start", Lessons = [new ImportLessonDto { Title = "Welcome" }] }],
+        };
+
+        var result = await service.ImportCourseAsync(dto, createdByUserId: 1);
+
+        Assert.Equal("Safety", result.Description);
+        Assert.Empty(Assert.Single(Assert.Single(result.Chapters).Lessons).Parts);
     }
 }

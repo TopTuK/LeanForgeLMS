@@ -45,6 +45,39 @@ public class RpcCourseService(
         }
     }
 
+    public override async Task<CourseDetailReply> ImportCourse(ImportCourseRequest request, ServerCallContext context)
+    {
+        _logger.LogInformation("RpcCourseService::ImportCourse: called with Title={Title} CreatedByUserId={CreatedByUserId}",
+            request.Title, request.CreatedByUserId);
+
+        var dto = new ImportCourseDto
+        {
+            CategoryId = request.CategoryId,
+            Title = request.Title,
+            ShortIntroduction = request.ShortIntroduction,
+            Description = request.Description,
+            Chapters = request.Chapters.Select(chapter => new ImportChapterDto
+            {
+                Title = chapter.Title,
+                Lessons = chapter.Lessons.Select(lesson => new ImportLessonDto
+                {
+                    Title = lesson.Title,
+                    Html = lesson.Html,
+                }).ToList(),
+            }).ToList(),
+        };
+
+        try
+        {
+            var course = await _courseService.ImportCourseAsync(dto, request.CreatedByUserId);
+            return ToReply(course);
+        }
+        catch (ArgumentException ex)
+        {
+            throw new RpcException(new Status(StatusCode.InvalidArgument, ex.Message));
+        }
+    }
+
     public override async Task<CourseDetailReply> GetCourse(GetCourseRequest request, ServerCallContext context)
     {
         _logger.LogInformation("RpcCourseService::GetCourse: called with Id={CourseId} ActingUserId={ActingUserId}", request.Id, request.ActingUserId);

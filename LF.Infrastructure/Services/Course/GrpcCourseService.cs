@@ -37,6 +37,46 @@ internal sealed class GrpcCourseService(ILogger<GrpcCourseService> logger,
         }
     }
 
+    public async Task<CourseDetailDto> ImportCourseAsync(ImportCourseDto dto, int createdByUserId, CancellationToken cancellationToken = default)
+    {
+        _logger.LogInformation("GrpcCourseService::ImportCourseAsync: called with Title={Title} CreatedByUserId={CreatedByUserId}",
+            dto.Title, createdByUserId);
+
+        var request = new ImportCourseRequest
+        {
+            CategoryId = dto.CategoryId,
+            CreatedByUserId = createdByUserId,
+            Title = dto.Title,
+            ShortIntroduction = dto.ShortIntroduction,
+            Description = dto.Description,
+        };
+
+        foreach (var chapter in dto.Chapters)
+        {
+            var chapterMessage = new ImportChapter { Title = chapter.Title };
+            foreach (var lesson in chapter.Lessons)
+            {
+                chapterMessage.Lessons.Add(new ImportLesson
+                {
+                    Title = lesson.Title,
+                    Html = lesson.Html ?? string.Empty,
+                });
+            }
+
+            request.Chapters.Add(chapterMessage);
+        }
+
+        try
+        {
+            var reply = await _courseServiceRpcClient.ImportCourseAsync(request, cancellationToken: cancellationToken);
+            return reply.Adapt<CourseDetailDto>();
+        }
+        catch (RpcException ex) when (ex.StatusCode == StatusCode.InvalidArgument)
+        {
+            throw new ArgumentException(ex.Status.Detail);
+        }
+    }
+
     public async Task<EnrollmentSummaryDto?> EnrollUserAsync(int courseId, int targetUserId, int actingUserId, bool isAdmin)
     {
         _logger.LogInformation("GrpcCourseService::EnrollUserAsync: called with CourseId={CourseId} TargetUserId={TargetUserId} ActingUserId={ActingUserId}",

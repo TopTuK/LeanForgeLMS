@@ -1,6 +1,7 @@
 using FluentValidation;
 using LF.AppDomain.Models.Course.Enums;
 using LF.AppDomain.Models.Storage.Enums;
+using LF.Application.Services.Scorm;
 
 namespace LF.WebApi.Endpoints;
 
@@ -170,6 +171,11 @@ public static class CourseCoverImageUpload
         ["image/jpeg"] = ".jpg",
         ["image/webp"] = ".webp",
     };
+}
+
+public static class ScormPackageUpload
+{
+    public const long MaxSizeBytes = ScormPackageLimits.MaxPackageBytes;
 }
 
 public sealed record AddChapterRequest(string Title);

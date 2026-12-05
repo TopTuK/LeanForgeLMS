@@ -18,6 +18,7 @@ using LF.Application.Services.PaymentReporting;
 using LF.Application.Services.Profile;
 using LF.Application.Services.Promo;
 using LF.Application.Services.PromoCodeAdmin;
+using LF.Application.Services.Scorm;
 using LF.Application.Services.Storage;
 using LF.Application.Services.Teaching;
 using LF.Application.Services.User;
@@ -60,6 +61,8 @@ public class DependencyInjectionTests
         Assert.IsType<ProfileService>(scope.ServiceProvider.GetRequiredService<IProfileService>());
         Assert.IsType<AdminUserService>(scope.ServiceProvider.GetRequiredService<IAdminUserService>());
         Assert.IsType<CourseAuthoringService>(scope.ServiceProvider.GetRequiredService<ICourseAuthoringService>());
+        Assert.IsType<ScormPackageReader>(scope.ServiceProvider.GetRequiredService<IScormPackageReader>());
+        Assert.IsType<ScormCourseImportService>(scope.ServiceProvider.GetRequiredService<IScormCourseImportService>());
         Assert.IsType<EnrollmentLearningService>(scope.ServiceProvider.GetRequiredService<IEnrollmentLearningService>());
         Assert.IsType<PromoCodeAdminService>(scope.ServiceProvider.GetRequiredService<IPromoCodeAdminService>());
         Assert.IsType<StorageService>(scope.ServiceProvider.GetRequiredService<IStorageService>());

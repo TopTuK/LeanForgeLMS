@@ -12,6 +12,7 @@ import {
   createCourse,
   updateCourse,
   uploadCourseCoverImage,
+  importCourse,
   fetchCourseCoverImageObjectUrl,
   addChapter,
   renameChapter,
@@ -68,6 +69,17 @@ describe('courseService', () => {
     expect(url).toBe('/courses/cover-image');
     expect(body).toBeInstanceOf(FormData);
     expect(body.get('file')).toBe(file);
+  });
+
+  it('importCourse POSTs the zip and category as multipart form data', async () => {
+    const file = new File(['PK'], 'course.zip', { type: 'application/zip' });
+    await importCourse(file, 4);
+
+    const [url, body] = api.post.mock.calls[0];
+    expect(url).toBe('/courses/import');
+    expect(body).toBeInstanceOf(FormData);
+    expect(body.get('file')).toBe(file);
+    expect(body.get('categoryId')).toBe('4');
   });
 
   it('fetchCourseCoverImageObjectUrl blob-fetches and returns an object URL', async () => {

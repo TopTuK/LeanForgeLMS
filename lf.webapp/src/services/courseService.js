@@ -17,6 +17,13 @@ export const uploadCourseCoverImage = (file) => {
   return api.post('/courses/cover-image', formData).then((r) => r.data);
 };
 
+export const importCourse = (file, categoryId) => {
+  const formData = new FormData();
+  formData.append('file', file);
+  formData.append('categoryId', String(categoryId));
+  return api.post('/courses/import', formData).then((r) => r.data);
+};
+
 export const fetchCourseCoverImageObjectUrl = (courseId) =>
   api.get(`/courses/${courseId}/cover/image`, { responseType: 'blob' }).then((r) => URL.createObjectURL(r.data));
 

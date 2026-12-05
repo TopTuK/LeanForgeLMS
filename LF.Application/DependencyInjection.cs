@@ -20,6 +20,7 @@ using LF.Application.Services.Profile;
 using LF.Application.Services.Promo;
 using LF.Application.Services.PromoCodeAdmin;
 using LF.Application.Services.Qna;
+using LF.Application.Services.Scorm;
 using LF.Application.Services.Storage;
 using LF.Application.Services.Teaching;
 using LF.Application.Services.User;
@@ -42,6 +43,8 @@ public static class DependencyInjection
         services.AddScoped<IAdminUserService, AdminUserService>();
         services.AddScoped<IAdminCourseService, AdminCourseService>();
         services.AddScoped<ICourseAuthoringService, CourseAuthoringService>();
+        services.AddSingleton<IScormPackageReader, ScormPackageReader>();
+        services.AddScoped<IScormCourseImportService, ScormCourseImportService>();
         services.AddScoped<IEnrollmentLearningService, EnrollmentLearningService>();
         services.AddScoped<IPromoCodeAdminService, PromoCodeAdminService>();
         services.AddScoped<IStorageService, StorageService>();

@@ -17,7 +17,10 @@ try
     TypeAdapterConfig.GlobalSettings.Scan(typeof(Program).Assembly);
 
     // Add services to the container.
-    builder.Services.AddGrpc();
+    builder.Services.AddGrpc(options =>
+    {
+        options.MaxReceiveMessageSize = 16 * 1024 * 1024;
+    });
     builder.Services.AddCourseApplication();
     builder.Services.AddInfrastructureDatabase(builder.Configuration);
 

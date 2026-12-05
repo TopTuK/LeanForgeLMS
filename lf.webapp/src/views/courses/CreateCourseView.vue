@@ -2,9 +2,10 @@
 import { onMounted, ref } from 'vue';
 import { useI18n } from 'vue-i18n';
 import { useRouter } from 'vue-router';
-import { fetchCategories, fetchCourses, createCourse } from '@/services/courseService';
+import { fetchCategories, fetchCourses, createCourse, importCourse } from '@/services/courseService';
 import CourseDetailsForm from '@/components/courses/form/CourseDetailsForm.vue';
 import StudioShell from '@/components/courses/studio/StudioShell.vue';
+import StudioButton from '@/components/courses/studio/StudioButton.vue';
 
 const { t } = useI18n();
 const router = useRouter();
@@ -25,6 +26,8 @@ const categories = ref([]);
 
 const submitting = ref(false);
 const errorMessage = ref('');
+const scormFile = ref(null);
+const importing = ref(false);
 
 const drafts = ref([]);
 const draftsLoading = ref(false);
@@ -86,6 +89,34 @@ async function handleSubmit() {
     submitting.value = false;
   }
 }
+
+function handleScormFile(event) {
+  scormFile.value = event.target.files?.[0] ?? null;
+}
+
+async function handleImport() {
+  errorMessage.value = '';
+  if (!details.value.categoryId) {
+    errorMessage.value = t('courses.create.scorm_category_required');
+    return;
+  }
+  if (!scormFile.value) {
+    errorMessage.value = t('courses.create.scorm_file_required');
+    return;
+  }
+
+  importing.value = true;
+  try {
+    const course = await importCourse(scormFile.value, details.value.categoryId);
+    router.push({ name: 'CourseEdit', params: { id: course.id } });
+  } catch (err) {
+    errorMessage.value = err.response?.status === 400
+      ? t('courses.create.scorm_invalid')
+      : t('courses.create.scorm_error');
+  } finally {
+    importing.value = false;
+  }
+}
 </script>
 
 <template>
@@ -120,15 +151,47 @@ async function handleSubmit() {
     </div>
 
     <div class="create-layout">
-      <CourseDetailsForm
-        v-model="details"
-        :categories="categories"
-        :submitting="submitting"
-        :submit-label="$t('courses.create.submit')"
-        :submitting-label="$t('courses.create.submitting')"
-        @submit="handleSubmit"
-        @invalid="handleInvalid"
-      />
+      <div>
+        <CourseDetailsForm
+          v-model="details"
+          :categories="categories"
+          :submitting="submitting"
+          :submit-label="$t('courses.create.submit')"
+          :submitting-label="$t('courses.create.submitting')"
+          @submit="handleSubmit"
+          @invalid="handleInvalid"
+        />
+
+        <section
+          class="scorm-import"
+          aria-labelledby="scorm-import-title"
+        >
+          <h2 id="scorm-import-title">
+            {{ $t('courses.create.scorm_title') }}
+          </h2>
+          <p class="scorm-import__hint">
+            {{ $t('courses.create.scorm_hint') }}
+          </p>
+          <div class="scorm-import__row">
+            <label class="scorm-import__file">
+              <span>{{ $t('courses.create.scorm_file') }}</span>
+              <input
+                type="file"
+                accept=".zip,application/zip"
+                :disabled="importing"
+                @change="handleScormFile"
+              >
+            </label>
+            <StudioButton
+              variant="primary"
+              :disabled="importing"
+              @click="handleImport"
+            >
+              {{ importing ? $t('courses.create.scorm_importing') : $t('courses.create.scorm_import') }}
+            </StudioButton>
+          </div>
+        </section>
+      </div>
 
       <aside class="create-rail">
         <h2>{{ $t('courses.create.your_drafts_title') }}</h2>
@@ -268,6 +331,43 @@ async function handleSubmit() {
   color: var(--color-ink);
   font-size: 0.95rem;
   font-weight: 700;
+}
+
+.scorm-import {
+  margin-top: 1.75rem;
+  padding-top: 1.5rem;
+  border-top: 1px solid var(--color-border-subtle);
+}
+
+.scorm-import h2 {
+  margin: 0 0 0.4rem;
+  color: var(--color-ink);
+  font-size: 1.05rem;
+  font-weight: 700;
+}
+
+.scorm-import__hint {
+  max-width: 36rem;
+  margin: 0 0 0.9rem;
+  color: var(--color-ink-muted);
+  font-size: 0.9rem;
+  line-height: 1.5;
+}
+
+.scorm-import__row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.75rem;
+  align-items: center;
+}
+
+.scorm-import__file {
+  display: flex;
+  flex-direction: column;
+  gap: 0.35rem;
+  color: var(--color-ink);
+  font-size: 0.88rem;
+  font-weight: 600;
 }
 
 .create-drafts {

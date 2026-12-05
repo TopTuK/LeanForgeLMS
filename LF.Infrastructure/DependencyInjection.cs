@@ -62,6 +62,10 @@ public static class DependencyInjection
         services.AddGrpcClient<global::LF.CourseService.CourseServiceRpc.CourseServiceRpcClient>(options =>
         {
             options.Address = new Uri(courseServiceAddress);
+        })
+        .ConfigureChannel(options =>
+        {
+            options.MaxReceiveMessageSize = 16 * 1024 * 1024;
         });
         services.AddScoped<IGrpcCourseService, Services.Course.GrpcCourseService>();
         services.AddScoped<IGrpcEnrollmentService, Services.Enrollment.GrpcEnrollmentService>();

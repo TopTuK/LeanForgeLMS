@@ -61,6 +61,48 @@ internal sealed class CourseService(
         return course.Adapt<CourseDetailDto>();
     }
 
+    public async Task<CourseDetailDto> ImportCourseAsync(ImportCourseDto dto, int createdByUserId)
+    {
+        ArgumentNullException.ThrowIfNull(dto);
+
+        _logger.LogInformation("CourseService::ImportCourseAsync: called with Title={Title} CategoryId={CategoryId} CreatedByUserId={CreatedByUserId}",
+            dto.Title, dto.CategoryId, createdByUserId);
+
+        var category = await _dbContext.Categories.FirstOrDefaultAsync(c => c.Id == dto.CategoryId);
+        if (category is null)
+            throw new ArgumentException($"Category {dto.CategoryId} not found.", nameof(dto));
+
+        var description = _htmlSanitizer.Sanitize(dto.Description);
+        if (string.IsNullOrWhiteSpace(description))
+            description = dto.Title;
+
+        var course = DomainCourse.Create(
+            dto.Title,
+            dto.ShortIntroduction,
+            description,
+            category,
+            createdByUserId,
+            _timeProvider.GetUtcNow().UtcDateTime);
+        course.SetColorCover(CourseCoverColor.Coral);
+
+        foreach (var chapterDto in dto.Chapters)
+        {
+            var chapter = course.AddChapter(chapterDto.Title);
+            foreach (var lessonDto in chapterDto.Lessons)
+            {
+                var lesson = chapter.AddLesson(lessonDto.Title);
+                var html = _htmlSanitizer.Sanitize(lessonDto.Html);
+                if (!string.IsNullOrWhiteSpace(html))
+                    lesson.ReplaceParts([new LessonPartInput(LessonPartType.Text, html, null)]);
+            }
+        }
+
+        _dbContext.Courses.Add(course);
+        await _dbContext.SaveChangesAsync();
+
+        return course.Adapt<CourseDetailDto>();
+    }
+
     public async Task<EnrollmentSummaryDto?> EnrollUserAsync(int courseId, int targetUserId, int actingUserId, bool isAdmin)
     {
         _logger.LogInformation("CourseService::EnrollUserAsync: called with CourseId={CourseId} TargetUserId={TargetUserId} ActingUserId={ActingUserId}",
