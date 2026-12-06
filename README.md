@@ -61,7 +61,9 @@ with dependencies pointing inward.
 ### Prerequisites
 
 - .NET 10 SDK
-- Node.js 22.18+ (or 24.12+)
+- Aspire CLI 17 (`dotnet tool install -g Aspire.Cli`) — the AppHost takes the dashboard and DCP
+  from the CLI bundle, so the CLI is needed to build the AppHost, not only to run it
+- Node.js 22.22+ (or 24.15+)
 - Docker (for the Aspire-managed Postgres/MinIO containers, or for `docker-compose.yml`)
 
 Feature flags are optional locally: with no Unleash key every flag reads as **off**, which
