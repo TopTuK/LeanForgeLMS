@@ -10,18 +10,18 @@
   <ItemGroup>
     <FrameworkReference Include="Microsoft.AspNetCore.App" />
 
-    <PackageReference Include="Microsoft.Extensions.Http.Resilience" Version="10.11.1" />
-    <PackageReference Include="Microsoft.Extensions.ServiceDiscovery" Version="10.11.1" />
+    <!-- Serilog.AspNetCore 11 brings Microsoft.Extensions.* 11.0.0, which still ship net10.0 assets
+         (the supported N-1 layout for a .NET 10 app). The direct Microsoft.Extensions.* references
+         across the solution are kept on the same 11.0 line, otherwise restore reports NU1605. -->
+    <PackageReference Include="Microsoft.Extensions.Http.Resilience" Version="11.0.1" />
+    <PackageReference Include="Microsoft.Extensions.ServiceDiscovery" Version="11.0.1" />
     <PackageReference Include="OpenTelemetry.Exporter.OpenTelemetryProtocol" Version="1.21.0" />
     <PackageReference Include="OpenTelemetry.Extensions.Hosting" Version="1.21.0" />
     <PackageReference Include="OpenTelemetry.Instrumentation.AspNetCore" Version="1.21.0" />
     <PackageReference Include="OpenTelemetry.Instrumentation.Http" Version="1.21.0" />
     <PackageReference Include="OpenTelemetry.Instrumentation.Runtime" Version="1.21.0" />
     <PackageReference Include="Sentry.AspNetCore" Version="7.1.0" />
-    <!-- Stays on 10.x: Serilog.AspNetCore 11 pulls Microsoft.Extensions.* 11.0.0 into a .NET 10 app,
-         which forces every direct Microsoft.Extensions.* reference onto the 11.0 line. Move it with the
-         .NET 11 retarget. -->
-    <PackageReference Include="Serilog.AspNetCore" Version="10.0.0" />
+    <PackageReference Include="Serilog.AspNetCore" Version="11.0.1" />
   </ItemGroup>
 
 </Project>
