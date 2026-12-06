@@ -24,14 +24,14 @@ jobs:
         run: dotnet build LF.ApplicationTests/LF.ApplicationTests.csproj --no-restore --configuration Release
 
       - name: Test
-        run: dotnet test LF.ApplicationTests/LF.ApplicationTests.csproj --no-build --configuration Release --logger "trx;LogFileName=test-results.trx"
+        run: dotnet test LF.ApplicationTests/LF.ApplicationTests.csproj --no-build --configuration Release -- --report-trx
 
       - name: Publish test results
         if: always()
         uses: dorny/test-reporter@v1
         with:
           name: LF.ApplicationTests results
-          path: "**/test-results.trx"
+          path: "TestResults/*.trx"
           reporter: dotnet-trx
 
   webapi-tests:
@@ -53,12 +53,12 @@ jobs:
         run: dotnet build LF.WebApiTests/LF.WebApiTests.csproj --no-restore --configuration Release
 
       - name: Test
-        run: dotnet test LF.WebApiTests/LF.WebApiTests.csproj --no-build --configuration Release --logger "trx;LogFileName=test-results.trx"
+        run: dotnet test LF.WebApiTests/LF.WebApiTests.csproj --no-build --configuration Release -- --report-trx
 
       - name: Publish test results
         if: always()
         uses: dorny/test-reporter@v1
         with:
           name: LF.WebApiTests results
-          path: "**/test-results.trx"
+          path: "TestResults/*.trx"
           reporter: dotnet-trx

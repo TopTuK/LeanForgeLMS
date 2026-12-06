@@ -34,15 +34,18 @@ jobs:
       - name: Build
         run: dotnet build LeanForgeLMS.slnx --no-restore --configuration Release
 
+      # dotnet test runs in Microsoft.Testing.Platform mode (see global.json). Arguments after "--" go to
+      # the test applications: the TrxReport extension writes TestResults/<assembly>_net10.0_x64.trx per
+      # test project (a fixed --report-trx-filename would make the projects overwrite each other).
       - name: Test
-        run: dotnet test LeanForgeLMS.slnx --no-build --configuration Release --logger "trx;LogFileName=test-results.trx"
+        run: dotnet test LeanForgeLMS.slnx --no-build --configuration Release -- --report-trx
 
       - name: Publish test results
         if: always()
         uses: dorny/test-reporter@v3
         with:
           name: Backend test results
-          path: "**/test-results.trx"
+          path: "TestResults/*.trx"
           reporter: dotnet-trx
 
   webapp-tests:

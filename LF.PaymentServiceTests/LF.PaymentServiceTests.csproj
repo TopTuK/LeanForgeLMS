@@ -12,10 +12,12 @@
     <PackageReference Include="Microsoft.Extensions.Logging.Abstractions" Version="11.0.0" />
     <PackageReference Include="Microsoft.NET.Test.Sdk" Version="18.12.0" />
     <PackageReference Include="Moq" Version="4.21.0" />
-    <!-- xunit.v3 4.x is Microsoft.Testing.Platform-only (the VSTest target is refused on .NET 10+ SDKs),
-         which would need MTP mode in global.json and different dotnet test arguments in CI. -->
-    <PackageReference Include="xunit.runner.visualstudio" Version="3.1.5" />
-    <PackageReference Include="xunit.v3" Version="3.2.2" />
+    <!-- xunit.v3 4.x is Microsoft.Testing.Platform-only: `dotnet test` runs in MTP mode (opted in through
+         global.json). TrxReport provides the TRX report switch the CI workflows rely on; the VSTest
+         runner package stays so IDEs that discover tests through VSTest keep working. -->
+    <PackageReference Include="Microsoft.Testing.Extensions.TrxReport" Version="2.5.3" />
+    <PackageReference Include="xunit.runner.visualstudio" Version="4.0.2" />
+    <PackageReference Include="xunit.v3" Version="4.0.4" />
   </ItemGroup>
 
   <ItemGroup>
