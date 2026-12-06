@@ -21,6 +21,11 @@ async function renderBanner() {
   return { ...renderComponent(AnalyticsConsentBanner), gtag };
 }
 
+// The first import pays for loading the component's dependency graph (reka-ui via the UI button).
+// Doing it at module scope keeps that one-off cost out of the first test's timeout; the re-imports
+// after resetModules() reuse the loaded modules.
+await import('@/components/layout/AnalyticsConsentBanner.vue');
+
 describe('AnalyticsConsentBanner', () => {
   beforeEach(() => {
     vi.clearAllMocks();
