@@ -1,4 +1,4 @@
-<Project Sdk="Aspire.AppHost.Sdk/13.4.6">
+<Project Sdk="Microsoft.NET.Sdk">
 
   <PropertyGroup>
     <OutputType>Exe</OutputType>
@@ -9,19 +9,15 @@
   </PropertyGroup>
 
   <ItemGroup>
-    <PackageReference Include="Aspire.Hosting.Docker" Version="13.4.6" />
-    <PackageReference Include="Aspire.Hosting.JavaScript" Version="13.4.6" />
-    <PackageReference Include="Aspire.Hosting.PostgreSQL" Version="13.4.6" />
-    <PackageReference Include="CommunityToolkit.Aspire.Hosting.Minio" Version="13.4.0" />
-    <PackageReference Include="CommunityToolkit.Aspire.Hosting.Ngrok" Version="13.4.0" />
-  </ItemGroup>
-
-  <ItemGroup>
-    <ProjectReference Include="..\LF.CourseService\LF.CourseService.csproj" />
-    <ProjectReference Include="..\LF.IdentityService\Lf.IdentityService.csproj" />
-    <ProjectReference Include="..\LF.NotificationService\LF.NotificationService.csproj" />
-    <ProjectReference Include="..\LF.PaymentService\LF.PaymentService.csproj" />
-    <ProjectReference Include="..\LF.WebApi\LF.WebApi.csproj" />
+    <!-- Microsoft.NET.Sdk + explicit packages is the Aspire 17 AppHost model; the Aspire.AppHost.Sdk is
+         obsolete (ASPIRE012). The services are registered by path (AddDotnetProject) instead of through
+         ProjectReferences, and the dashboard/DCP come from the Aspire CLI bundle rather than NuGet. -->
+    <PackageReference Include="Aspire.Hosting.AppHost" Version="17.0.1" />
+    <PackageReference Include="Aspire.Hosting.Docker" Version="17.0.1" />
+    <PackageReference Include="Aspire.Hosting.Dotnet" Version="17.0.1" />
+    <PackageReference Include="Aspire.Hosting.JavaScript" Version="17.0.1" />
+    <PackageReference Include="Aspire.Hosting.PostgreSQL" Version="17.0.1" />
+    <PackageReference Include="CommunityToolkit.Aspire.Hosting.Ngrok" Version="17.0.0" />
   </ItemGroup>
 
 </Project>

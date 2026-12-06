@@ -19,6 +19,7 @@ using Mapster;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.DependencyInjection.Extensions;
 using Microsoft.Extensions.Hosting;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Options;
@@ -142,6 +143,26 @@ public static class DependencyInjection
     {
         QuestPdfSetup.EnsureConfigured();
         services.AddSingleton<ICoursePdfRenderer, QuestPdfCourseRenderer>();
+
+        return services;
+    }
+
+    // IMinioClient for LF.WebApi, built from the "minio" connection string (Endpoint=...;AccessKey=...;
+    // SecretKey=...) that the AppHost or docker-compose injects. Parsed eagerly so a missing or
+    // malformed connection string fails startup instead of the first storage call.
+    public static IServiceCollection AddInfrastructureMinioClient(this IServiceCollection services, string? connectionString)
+    {
+        var settings = MinioConnectionSettings.Parse(connectionString);
+
+        services.TryAddSingleton(_ => new MinioClientFactory(client =>
+        {
+            client.WithEndpoint(settings.Endpoint).WithSSL(settings.UseSsl);
+
+            if (settings.AccessKey is not null && settings.SecretKey is not null)
+                client.WithCredentials(settings.AccessKey, settings.SecretKey);
+
+            client.SetTraceOff();
+        }).CreateClient());
 
         return services;
     }

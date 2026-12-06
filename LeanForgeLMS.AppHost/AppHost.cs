@@ -22,55 +22,76 @@ var minioPassword = builder.AddParameter("minio-password", "minioadmin", secret:
 // Sentry DSN forwarded to every service as SENTRY_DSN (the Sentry SDK reads that env var
 // natively). Resolves from AppHost configuration/user-secrets; empty when unset, which
 // leaves Sentry disabled for that session.
-var sentryDsn = builder.AddParameter(
-    "sentry-dsn",
-    () => builder.Configuration["SENTRY_DSN"] ?? string.Empty,
-    secret: true);
+// Aspire 17 rejects empty values for required parameters, so every parameter below that is
+// legitimately unset (an optional integration) is marked AsOptional.
+var sentryDsn = builder
+    .AddParameter(
+        "sentry-dsn",
+        () => builder.Configuration["SENTRY_DSN"] ?? string.Empty,
+        secret: true)
+    .AsOptional();
 
 // Unleash client API token for the feature flag server. lf-webapi and lf-notificationservice
 // need it; the egress-less gRPC services never evaluate flags. Empty when unset, which leaves
 // every flag off.
-var unleashApiKey = builder.AddParameter(
-    "unleash-api-key",
-    () => builder.Configuration["UNLEASH_API_KEY"] ?? string.Empty,
-    secret: true);
+var unleashApiKey = builder
+    .AddParameter(
+        "unleash-api-key",
+        () => builder.Configuration["UNLEASH_API_KEY"] ?? string.Empty,
+        secret: true)
+    .AsOptional();
 
 // SMTP settings for lf-notificationservice. Empty when unset, which leaves email dispatch
 // disabled (queued emails stay Pending) rather than failing every delivery attempt.
-var smtpHost = builder.AddParameter("smtp-host", () => builder.Configuration["SMTP_HOST"] ?? string.Empty);
-var smtpUserName = builder.AddParameter("smtp-username", () => builder.Configuration["SMTP_USERNAME"] ?? string.Empty);
-var smtpPassword = builder.AddParameter(
-    "smtp-password",
-    () => builder.Configuration["SMTP_PASSWORD"] ?? string.Empty,
-    secret: true);
-var smtpFromAddress = builder.AddParameter(
-    "smtp-from-address",
-    () => builder.Configuration["SMTP_FROM_ADDRESS"] ?? builder.Configuration["SMTP_USERNAME"] ?? string.Empty);
+var smtpHost = builder
+    .AddParameter("smtp-host", () => builder.Configuration["SMTP_HOST"] ?? string.Empty)
+    .AsOptional();
+var smtpUserName = builder
+    .AddParameter("smtp-username", () => builder.Configuration["SMTP_USERNAME"] ?? string.Empty)
+    .AsOptional();
+var smtpPassword = builder
+    .AddParameter(
+        "smtp-password",
+        () => builder.Configuration["SMTP_PASSWORD"] ?? string.Empty,
+        secret: true)
+    .AsOptional();
+var smtpFromAddress = builder
+    .AddParameter(
+        "smtp-from-address",
+        () => builder.Configuration["SMTP_FROM_ADDRESS"] ?? builder.Configuration["SMTP_USERNAME"] ?? string.Empty)
+    .AsOptional();
 
 // The toolkit defaults to docker.io/minio/minio, which MinIO withdrew from Docker Hub
 // (2026-09-11); quay.io/minio/minio now requires auth too. pgsty/minio is a maintained
 // community build of the same server — keep the tag in sync with docker-compose*.yml.
+// Declared as a plain container: the Community Toolkit removed its MinIO hosting integration
+// in 13.6 (upstream archived) and its last release is bound to Aspire.Hosting 13.5.
 var minio = builder
-    .AddMinioContainer("minio", minioUser, minioPassword, port: 9000)
+    .AddContainer("minio", "pgsty/minio", "RELEASE.2026-08-04T00-00-00Z")
     .WithImageRegistry("docker.io")
-    .WithImage("pgsty/minio")
-    .WithImageTag("RELEASE.2026-08-04T00-00-00Z")
-    .WithDataVolume("leanforge-minio-data");
+    .WithHttpEndpoint(port: 9000, targetPort: 9000, name: "http")
+    .WithHttpEndpoint(targetPort: 9001, name: "console")
+    .WithEnvironment("MINIO_ROOT_USER", minioUser)
+    .WithEnvironment("MINIO_ROOT_PASSWORD", minioPassword)
+    .WithArgs("server", "/data", "--console-address", ":9001")
+    .WithVolume("leanforge-minio-data", "/data")
+    .WithHttpHealthCheck("/minio/health/live", 200, "http");
+var minioEndpoint = minio.GetEndpoint("http");
 
 var identityService = builder
-    .AddProject<Projects.Lf_IdentityService>("lf-identityservice")
+    .AddDotnetProject("lf-identityservice", "../LF.IdentityService/Lf.IdentityService.csproj")
     .WithEnvironment("SENTRY_DSN", sentryDsn)
     .WithReference(postgres)
     .WaitFor(postgres);
 
 var courseService = builder
-    .AddProject<Projects.LF_CourseService>("lf-courseservice")
+    .AddDotnetProject("lf-courseservice", "../LF.CourseService/LF.CourseService.csproj")
     .WithEnvironment("SENTRY_DSN", sentryDsn)
     .WithReference(postgres)
     .WaitFor(postgres);
 
 var paymentService = builder
-    .AddProject<Projects.LF_PaymentService>("lf-paymentservice")
+    .AddDotnetProject("lf-paymentservice", "../LF.PaymentService/LF.PaymentService.csproj")
     .WithEnvironment("SENTRY_DSN", sentryDsn)
     .WithReference(postgres)
     .WaitFor(postgres);
@@ -79,7 +100,7 @@ var paymentService = builder
 // Aspire's probe. WaitForStart on identityService: that host applies migrations but its
 // Http2-only /health endpoint would make WaitFor hang.
 builder
-    .AddProject<Projects.LF_NotificationService>("lf-notificationservice")
+    .AddDotnetProject("lf-notificationservice", "../LF.NotificationService/LF.NotificationService.csproj")
     .WithEnvironment("SENTRY_DSN", sentryDsn)
     .WithEnvironment("Smtp__Host", smtpHost)
     .WithEnvironment("Smtp__UserName", smtpUserName)
@@ -97,11 +118,11 @@ var webApp = builder
 
 var webApi = builder
     // Pin the launch profile explicitly: LF.WebApi/Properties/launchSettings.json declares "http"
-    // before "https", and Aspire's AddProject defaults to the first "Project" profile in the file.
-    // Without this, lf-webapi never gets an HTTPS endpoint under Aspire, every request (including
+    // before "https", and Aspire defaults a project resource to the first "Project" profile in the
+    // file. Without this, lf-webapi never gets an HTTPS endpoint under Aspire, every request (including
     // the PMI/Google/Yandex OIDC/OAuth challenge redirect_uri) is plaintext, and those providers
     // reject the http:// redirect_uri ("External authentication does not support http").
-    .AddProject<Projects.LF_WebApi>("lf-webapi", launchProfileName: "https")
+    .AddDotnetProject("lf-webapi", "../LF.WebApi/LF.WebApi.csproj", options => options.LaunchProfileName = "https")
     .WithEnvironment("SENTRY_DSN", sentryDsn)
     .WithEnvironment("Unleash__ApiKey", unleashApiKey)
     .WithReference(identityService)
@@ -109,8 +130,13 @@ var webApi = builder
     .WithReference(paymentService)
     .WithReference(webApp)
     .WaitFor(webApp)
-    .WithReference(minio)
+    .WithReference(minioEndpoint)
     .WaitFor(minio)
+    // Same connection string the removed toolkit integration produced, and the same shape
+    // docker-compose passes as ConnectionStrings__minio, so the client sees one format everywhere.
+    .WithEnvironment(
+        "ConnectionStrings__minio",
+        $"Endpoint=http://{minioEndpoint.Property(EndpointProperty.Host)}:{minioEndpoint.Property(EndpointProperty.Port)};AccessKey={minioUser};SecretKey={minioPassword}")
     .WithReference(postgres)
     .WaitFor(postgres);
 
