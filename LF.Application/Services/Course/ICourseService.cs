@@ -6,6 +6,7 @@ namespace LF.Application.Services.Course;
 public interface ICourseService
 {
     Task<CourseDetailDto> CreateCourseAsync(CreateCourseDto dto, int createdByUserId);
+    Task<CourseDetailDto> ImportCourseAsync(ImportCourseDto dto, int createdByUserId);
     Task<EnrollmentSummaryDto?> EnrollUserAsync(int courseId, int targetUserId, int actingUserId, bool isAdmin);
     Task<CourseDetailDto?> GetCourseAsync(int id, int actingUserId, bool isAdmin);
     Task<PagedCoursesDto> ListCoursesAsync(int page, int pageSize, int actingUserId, bool isAdmin);

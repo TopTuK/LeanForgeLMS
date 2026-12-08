@@ -12,6 +12,7 @@ import {
   createCourse,
   updateCourse,
   uploadCourseCoverImage,
+  importCourse,
   fetchCourseCoverImageObjectUrl,
   addChapter,
   renameChapter,
@@ -68,6 +69,37 @@ describe('courseService', () => {
     expect(url).toBe('/courses/cover-image');
     expect(body).toBeInstanceOf(FormData);
     expect(body.get('file')).toBe(file);
+  });
+
+  it('importCourse POSTs the zip and course details as multipart form data', async () => {
+    const file = new File(['PK'], 'course.zip', { type: 'application/zip' });
+    await importCourse(file, {
+      title: 'Safety',
+      shortIntroduction: 'Stay safe',
+      description: '<p>Hello</p>',
+      categoryId: 4,
+      pricingType: 'Paid',
+      price: 500,
+      enrollmentMode: 'Managed',
+      coverType: 'Color',
+      coverColor: 'Ocean',
+      coverImageStorageObjectId: null,
+    });
+
+    const [url, body] = api.post.mock.calls[0];
+    expect(url).toBe('/courses/import');
+    expect(body).toBeInstanceOf(FormData);
+    expect(body.get('file')).toBe(file);
+    expect(body.get('title')).toBe('Safety');
+    expect(body.get('shortIntroduction')).toBe('Stay safe');
+    expect(body.get('description')).toBe('<p>Hello</p>');
+    expect(body.get('categoryId')).toBe('4');
+    expect(body.get('pricingType')).toBe('Paid');
+    expect(body.get('price')).toBe('500');
+    expect(body.get('enrollmentMode')).toBe('Managed');
+    expect(body.get('coverType')).toBe('Color');
+    expect(body.get('coverColor')).toBe('Ocean');
+    expect(body.get('coverImageStorageObjectId')).toBeNull();
   });
 
   it('fetchCourseCoverImageObjectUrl blob-fetches and returns an object URL', async () => {

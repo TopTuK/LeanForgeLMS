@@ -97,7 +97,7 @@ try
 {
     var builder = WebApplication.CreateBuilder(args);
     builder.AddServiceDefaults();
-    builder.AddMinioClient("minio");
+    builder.Services.AddInfrastructureMinioClient(builder.Configuration.GetConnectionString("minio"));
     //builder.Configuration
     //    .AddJsonFile("appsettings.Development.json", optional: true, reloadOnChange: true);
 

@@ -6,9 +6,11 @@ using LF.Application.Common.Exceptions;
 using LF.Application.Common.Interfaces;
 using LF.Application.ModelDto.Course;
 using LF.Application.Services.CourseAuthoring;
+using LF.Application.Services.Scorm;
 using LF.Application.Services.Storage;
 using LF.WebApi.Common;
 using Microsoft.AspNetCore.Http.HttpResults;
+using Microsoft.AspNetCore.Mvc;
 using Microsoft.Extensions.DependencyInjection;
 
 namespace LF.WebApi.Endpoints;
@@ -82,6 +84,63 @@ public sealed class CourseEndpoints : IEndpointGroup
                 });
             }
         });
+
+        group.MapPost("/import", async Task<Results<Created<CourseDetailResponse>, UnauthorizedHttpResult, ValidationProblem>>
+            ([FromForm] ImportCourseForm form, ClaimsPrincipal user, IScormCourseImportService importService, CancellationToken ct) =>
+        {
+            var userId = user.GetUserId();
+            if (userId is null) return TypedResults.Unauthorized();
+
+            var request = form.ToRequest();
+            var validation = new CreateCourseRequestValidator().Validate(request);
+            if (!validation.IsValid) return TypedResults.ValidationProblem(validation.ToDictionary());
+
+            var file = form.File;
+            if (file is null || file.Length == 0 || file.Length > ScormPackageUpload.MaxSizeBytes || !IsZipFile(file))
+            {
+                return TypedResults.ValidationProblem(new Dictionary<string, string[]>
+                {
+                    ["file"] = ["Upload a SCORM .zip package no larger than 25 MB."],
+                });
+            }
+
+            var coverType = Enum.Parse<CourseCoverType>(request.CoverType, ignoreCase: true);
+            var pricingType = Enum.Parse<CoursePricingType>(request.PricingType, ignoreCase: true);
+            var details = new CreateCourseDto
+            {
+                Title = request.Title,
+                ShortIntroduction = request.ShortIntroduction,
+                Description = request.Description,
+                CategoryId = request.CategoryId,
+                CoverType = coverType,
+                CoverColor = coverType == CourseCoverType.Color ? Enum.Parse<CourseCoverColor>(request.CoverColor!, ignoreCase: true) : null,
+                CoverImageStorageObjectId = coverType == CourseCoverType.Image ? request.CoverImageStorageObjectId : null,
+                PricingType = pricingType,
+                Price = pricingType == CoursePricingType.Paid ? request.Price : null,
+                EnrollmentMode = Enum.Parse<CourseEnrollmentMode>(request.EnrollmentMode, ignoreCase: true),
+            };
+
+            try
+            {
+                await using var stream = file.OpenReadStream();
+                var course = await importService.ImportAsync(stream, details, userId.Value, ct);
+                return TypedResults.Created($"/api/courses/{course.Id}", ToDetailResponse(course));
+            }
+            catch (InvalidScormPackageException)
+            {
+                return TypedResults.ValidationProblem(new Dictionary<string, string[]>
+                {
+                    ["file"] = ["The file is not a SCORM package that can be imported."],
+                });
+            }
+            catch (ArgumentException)
+            {
+                return TypedResults.ValidationProblem(new Dictionary<string, string[]>
+                {
+                    ["categoryId"] = ["Category or cover image not found."],
+                });
+            }
+        }).DisableAntiforgery();
 
         group.MapPost("/cover-image", async Task<Results<Ok<UploadCoverImageResponse>, UnauthorizedHttpResult, ValidationProblem>>
             (IFormFile file, ClaimsPrincipal user, IStorageService storageService, CancellationToken ct) =>
@@ -543,6 +602,16 @@ public sealed class CourseEndpoints : IEndpointGroup
                 return TypedResults.Conflict(ex.Message);
             }
         });
+    }
+
+    private static bool IsZipFile(IFormFile file)
+    {
+        if (!string.Equals(Path.GetExtension(file.FileName), ".zip", StringComparison.OrdinalIgnoreCase))
+            return false;
+
+        Span<byte> header = stackalloc byte[2];
+        using var stream = file.OpenReadStream();
+        return stream.Read(header) == 2 && header[0] == (byte)'P' && header[1] == (byte)'K';
     }
 
     private static CourseDetailResponse ToDetailResponse(CourseDetailDto course) => new(

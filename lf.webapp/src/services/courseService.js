@@ -17,6 +17,24 @@ export const uploadCourseCoverImage = (file) => {
   return api.post('/courses/cover-image', formData).then((r) => r.data);
 };
 
+export const importCourse = (file, payload) => {
+  const formData = new FormData();
+  formData.append('file', file);
+  formData.append('title', payload.title);
+  formData.append('shortIntroduction', payload.shortIntroduction);
+  formData.append('description', payload.description);
+  formData.append('categoryId', String(payload.categoryId));
+  formData.append('pricingType', payload.pricingType);
+  formData.append('enrollmentMode', payload.enrollmentMode);
+  formData.append('coverType', payload.coverType);
+  if (payload.price != null) formData.append('price', String(payload.price));
+  if (payload.coverColor) formData.append('coverColor', payload.coverColor);
+  if (payload.coverImageStorageObjectId != null) {
+    formData.append('coverImageStorageObjectId', String(payload.coverImageStorageObjectId));
+  }
+  return api.post('/courses/import', formData).then((r) => r.data);
+};
+
 export const fetchCourseCoverImageObjectUrl = (courseId) =>
   api.get(`/courses/${courseId}/cover/image`, { responseType: 'blob' }).then((r) => URL.createObjectURL(r.data));
 

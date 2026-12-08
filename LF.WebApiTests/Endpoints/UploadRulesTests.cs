@@ -68,6 +68,12 @@ public class UploadRulesTests
     }
 
     [Fact]
+    public void ScormPackageUpload_MaxSize_Is25Mb()
+    {
+        Assert.Equal(25 * 1024 * 1024, ScormPackageUpload.MaxSizeBytes);
+    }
+
+    [Fact]
     public void NewsImageUpload_MaxSize_Is5Mb()
     {
         Assert.Equal(5 * 1024 * 1024, NewsImageUpload.MaxSizeBytes);

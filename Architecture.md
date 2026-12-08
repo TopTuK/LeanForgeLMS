@@ -908,7 +908,7 @@ DeploymentGuide.md               # Step-by-step production deployment
 | Local orchestration | .NET Aspire (AppHost + ServiceDefaults) |
 | Inter-service RPC | gRPC (`Grpc.AspNetCore` / `Grpc.Net.Client`); contracts in the three `Protos/*.proto` files |
 | Database | PostgreSQL via `Npgsql.EntityFrameworkCore.PostgreSQL`, one shared `leanforge` database, table-per-owner |
-| Object storage | MinIO (`CommunityToolkit.Aspire.Hosting.Minio` + `.Minio.Client`), owned by `LF.WebApi` — `avatars` + `storage` buckets |
+| Object storage | MinIO (plain container resource declared in the AppHost; `IMinioClient` registered by `LF.Infrastructure`), owned by `LF.WebApi` — `avatars` + `storage` buckets |
 | Payments | Robokassa classic hosted checkout, owned by `LF.PaymentService` — raw signature hashing, no SDK, optional 54-FZ `Receipt` |
 | Authentication | JWT Bearer (primary, delivered in an HttpOnly cookie) + temp Cookie + OpenID Connect (Duende.IdentityModel) against PMI Club + OAuth 2.0 (`Microsoft.AspNetCore.Authentication.Google`) against Google + OAuth 2.0 (`AspNet.Security.OAuth.Yandex`) against Yandex + OAuth 2.1 (`AspNet.Security.OAuth.VkId`) against VK ID (VK / Mail.ru / OK) |
 | Object mapping | Mapster |
@@ -981,6 +981,10 @@ are in [`DeploymentGuide.md`](./DeploymentGuide.md).
 ## Local development
 
 ### Run everything via Aspire (recommended)
+
+Needs the Aspire CLI 17 (`dotnet tool install -g Aspire.Cli`, kept on the version of the
+`Aspire.Hosting.*` packages): Aspire 17 C# AppHosts resolve the dashboard and DCP from its bundle
+at build time.
 
 ```bash
 dotnet run --project LeanForgeLMS.AppHost

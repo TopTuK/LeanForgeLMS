@@ -45,6 +45,50 @@ public class RpcCourseService(
         }
     }
 
+    public override async Task<CourseDetailReply> ImportCourse(ImportCourseRequest request, ServerCallContext context)
+    {
+        _logger.LogInformation("RpcCourseService::ImportCourse: called with Title={Title} CreatedByUserId={CreatedByUserId}",
+            request.Title, request.CreatedByUserId);
+
+        var dto = new ImportCourseDto
+        {
+            CategoryId = request.CategoryId,
+            Title = request.Title,
+            ShortIntroduction = request.ShortIntroduction,
+            Description = request.Description,
+            CoverType = (LF.AppDomain.Models.Course.Enums.CourseCoverType)(int)request.CoverType,
+            CoverColor = (LF.AppDomain.Models.Course.Enums.CourseCoverColor)(int)request.CoverColor,
+            CoverImageStorageObjectId = request.CoverImageStorageObjectId,
+            PricingType = (LF.AppDomain.Models.Course.Enums.CoursePricingType)(int)request.PricingType,
+            Price = CourseReplyMappingConfig.ToPrice(request.PriceRub),
+            EnrollmentMode = (LF.AppDomain.Models.Course.Enums.CourseEnrollmentMode)(int)request.EnrollmentMode,
+            Chapters = request.Chapters.Select(chapter => new ImportChapterDto
+            {
+                Title = chapter.Title,
+                Lessons = chapter.Lessons.Select(lesson => new ImportLessonDto
+                {
+                    Title = lesson.Title,
+                    Html = lesson.Html,
+                }).ToList(),
+            }).ToList(),
+        };
+
+        try
+        {
+            var course = await _courseService.ImportCourseAsync(dto, request.CreatedByUserId);
+            return ToReply(course);
+        }
+        catch (InvalidScormPackageException ex)
+        {
+            // ResourceExhausted is what the client would see if the oversized reply were sent anyway.
+            throw new RpcException(new Status(StatusCode.ResourceExhausted, ex.Message));
+        }
+        catch (ArgumentException ex)
+        {
+            throw new RpcException(new Status(StatusCode.InvalidArgument, ex.Message));
+        }
+    }
+
     public override async Task<CourseDetailReply> GetCourse(GetCourseRequest request, ServerCallContext context)
     {
         _logger.LogInformation("RpcCourseService::GetCourse: called with Id={CourseId} ActingUserId={ActingUserId}", request.Id, request.ActingUserId);

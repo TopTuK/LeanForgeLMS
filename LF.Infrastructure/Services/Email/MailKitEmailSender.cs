@@ -35,7 +35,7 @@ internal sealed class MailKitEmailSender(ILogger<MailKitEmailSender> logger, IOp
             var response = await client.SendAsync(message, cancellationToken);
             await client.DisconnectAsync(quit: true, cancellationToken);
 
-            _logger.LogDebug("MailKitEmailSender::SendAsync: server accepted message {MessageId}: {Response}", message.MessageId, response);
+            _logger.LogDebug("MailKitEmailSender::SendAsync: server accepted message {MessageId}: {Response}", message.MessageId, response.ResponseText);
         }
         catch (SmtpCommandException ex)
         {
