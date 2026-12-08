@@ -107,6 +107,15 @@ async function handleSubmit() {
   }
 }
 
+function routeAfterImport(course) {
+  if (course?.isScormCourse) {
+    router.push({ name: 'CourseScorm', params: { id: course.id } });
+    return;
+  }
+
+  router.push({ name: 'CourseEdit', params: { id: course.id } });
+}
+
 function handleScormFile(event) {
   scormFile.value = event.target.files?.[0] ?? null;
 }
@@ -121,7 +130,7 @@ async function handleImport() {
   importing.value = true;
   try {
     const course = await importCourse(scormFile.value, toPayload(details.value));
-    router.push({ name: 'CourseEdit', params: { id: course.id } });
+    routeAfterImport(course);
   } catch (err) {
     const status = err.response?.status;
     const fieldErrors = err.response?.data?.errors;
@@ -242,6 +251,7 @@ async function handleImport() {
                 {{ $t('courses.create.scorm_title') }}
               </h3>
               <p>{{ $t('courses.create.scorm_hint') }}</p>
+              <p>{{ $t('courses.create.scorm_launch_mode') }}</p>
               <label class="scorm-import__file">
                 <span>{{ $t('courses.create.scorm_file') }}</span>
                 <input

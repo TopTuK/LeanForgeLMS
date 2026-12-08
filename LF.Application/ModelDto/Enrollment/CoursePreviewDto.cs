@@ -21,5 +21,9 @@ public sealed class CoursePreviewDto
     public bool IsEnrolled { get; init; }
     public int? EnrollmentId { get; init; }
     public EnrollmentStatus? EnrollmentStatus { get; init; }
+    public bool IsScormCourse { get; init; }
+    public string? ScormPackageObjectKey { get; init; }
+    public string? ScormLaunchPath { get; init; }
+    public string? ScormManifestTitle { get; init; }
     public IReadOnlyList<CoursePreviewChapterDto> Chapters { get; init; } = [];
 }

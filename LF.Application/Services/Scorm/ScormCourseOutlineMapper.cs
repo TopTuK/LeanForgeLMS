@@ -9,7 +9,7 @@ internal static class ScormCourseOutlineMapper
     private const int MaxTitleLength = 200;
     private const string FallbackItemTitle = "Untitled";
 
-    public static IReadOnlyList<ImportChapterDto> ToChapters(ScormCourseOutline outline)
+    public static IReadOnlyList<ImportChapterDto> ToChapters(ScormPackageReadResult outline)
     {
         ArgumentNullException.ThrowIfNull(outline);
 

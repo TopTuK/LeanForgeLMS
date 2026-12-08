@@ -472,6 +472,7 @@
             "scorm_file_required": "Choose a SCORM .zip package.",
             "scorm_invalid": "That file could not be imported. Use a SCORM .zip of 25 MB or less.",
             "scorm_error": "Could not import the package. Please try again.",
+            "scorm_launch_mode": "This package will open in the SCORM player instead of being converted into editable lessons.",
             "your_drafts_title": "Open drafts",
             "your_drafts_empty": "No drafts yet.",
             "drafts_loading": "Loading drafts…",
@@ -554,6 +555,11 @@
             "save_error": "Could not save changes. Please try again.",
             "validation_error": "Please fill in all required fields.",
             "conflict_error": "This course has been published, so its details can no longer be changed."
+        },
+        "scorm": {
+            "subtitle": "This course is delivered through its SCORM launch package.",
+            "settings": "Course settings",
+            "load_error": "Could not open the SCORM player."
         },
         "lessonEditor": {
             "eyebrow": "Lesson",

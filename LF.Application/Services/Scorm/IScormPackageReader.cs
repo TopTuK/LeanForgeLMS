@@ -4,5 +4,5 @@ namespace LF.Application.Services.Scorm;
 
 public interface IScormPackageReader
 {
-    ScormCourseOutline Read(Stream package);
+    ScormPackageReadResult Read(Stream package);
 }

@@ -13,6 +13,10 @@ public sealed class EnrollmentDetailDto
     public DateTime EnrolledAt { get; init; }
     public DateTime? CompletedAt { get; init; }
     public IReadOnlyList<EnrollmentChapterDto> Chapters { get; init; } = [];
+    public bool IsScormCourse { get; init; }
+    public string? ScormPackageObjectKey { get; init; }
+    public string? ScormLaunchPath { get; init; }
+    public string? ScormManifestTitle { get; init; }
 
     // Set when an admin has unpublished the course; Chapters is then empty for a student.
     // Phrased negatively so every DTO built without it defaults to "available".

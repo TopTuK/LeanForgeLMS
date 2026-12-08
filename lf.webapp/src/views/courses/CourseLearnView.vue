@@ -68,6 +68,8 @@ const flatLessons = computed(() => {
 
 const selectedLesson = computed(() =>
   flatLessons.value.find((l) => l.id === selectedLessonId.value) ?? null);
+const scormLaunchUrl = computed(() =>
+  enrollment.value?.isScormCourse ? enrollment.value.scormLaunchUrl ?? '' : '');
 
 const totalLessons = computed(() => flatLessons.value.length);
 const completedLessonsCount = computed(() => flatLessons.value.filter((l) => l.isCompleted).length);
@@ -173,6 +175,7 @@ async function load() {
   try {
     enrollment.value = await fetchEnrollment(enrollmentId.value);
     if (enrollment.value.isCourseUnavailable) return;
+    if (enrollment.value.isScormCourse) return;
 
     // ?lesson= lets other pages (e.g. Q&A) deep-link to a specific lesson; an id that isn't in this
     // course falls back to the usual "first incomplete lesson".
@@ -359,6 +362,7 @@ function goToCourses() {
 
         <div class="course-learn__header-actions">
           <button
+            v-if="!scormLaunchUrl"
             type="button"
             class="course-learn__structure-btn"
             data-testid="download-pdf"
@@ -371,6 +375,7 @@ function goToCourses() {
           </button>
 
           <button
+            v-if="!scormLaunchUrl"
             type="button"
             class="course-learn__structure-btn"
             :aria-pressed="!outlineCollapsed"
@@ -399,7 +404,18 @@ function goToCourses() {
 
       <div class="course-learn__body">
         <section
-          v-if="selectedLesson"
+          v-if="scormLaunchUrl"
+          class="course-learn__content course-learn__content--scorm"
+        >
+          <iframe
+            :src="scormLaunchUrl"
+            class="course-learn__scorm-frame"
+            :title="enrollment.courseTitle"
+            allowfullscreen
+          />
+        </section>
+        <section
+          v-else-if="selectedLesson"
           class="course-learn__content"
         >
           <div class="course-learn__content-header">
@@ -544,7 +560,7 @@ function goToCourses() {
         </section>
 
         <div
-          v-if="!outlineCollapsed"
+          v-if="!scormLaunchUrl && !outlineCollapsed"
           class="course-learn__rail-wrap"
         >
           <button
@@ -739,8 +755,21 @@ function goToCourses() {
   padding: 0.25rem 0 1rem;
 }
 
+.course-learn__content--scorm {
+  max-width: none;
+  padding: 0;
+}
+
 .course-learn--outline-hidden .course-learn__content {
   max-width: 44rem;
+}
+
+.course-learn__scorm-frame {
+  width: 100%;
+  min-height: 75vh;
+  border: 0;
+  border-radius: 1rem;
+  background: #fff;
 }
 
 .course-learn__content-header {

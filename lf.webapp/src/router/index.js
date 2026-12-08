@@ -16,6 +16,7 @@ const FinishedCoursesView = () => import('@/views/courses/FinishedCoursesView.vu
 const TeachingCoursesView = () => import('@/views/courses/TeachingCoursesView.vue');
 const CreateCourseView = () => import('@/views/courses/CreateCourseView.vue');
 const CourseEditorView = () => import('@/views/courses/CourseEditorView.vue');
+const CourseScormView = () => import('@/views/courses/CourseScormView.vue');
 const CourseSettingsView = () => import('@/views/courses/CourseSettingsView.vue');
 const LessonEditorView = () => import('@/views/courses/LessonEditorView.vue');
 const CourseLearnView = () => import('@/views/courses/CourseLearnView.vue');
@@ -250,6 +251,16 @@ const routes = [
                 path: 'edit/:id',
                 name: 'CourseEdit',
                 component: CourseEditorView,
+                meta: {
+                    title: 'courses_edit_view_title',
+                    requiresAuth: true,
+                    roles: ['CourseCreator', 'Admin'],
+                }
+            },
+            {
+                path: 'edit/:id/scorm',
+                name: 'CourseScorm',
+                component: CourseScormView,
                 meta: {
                     title: 'courses_edit_view_title',
                     requiresAuth: true,

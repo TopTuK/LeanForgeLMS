@@ -62,6 +62,12 @@ public class RpcCourseService(
             PricingType = (LF.AppDomain.Models.Course.Enums.CoursePricingType)(int)request.PricingType,
             Price = CourseReplyMappingConfig.ToPrice(request.PriceRub),
             EnrollmentMode = (LF.AppDomain.Models.Course.Enums.CourseEnrollmentMode)(int)request.EnrollmentMode,
+            ScormPackage = request.ScormPackage is null ? null : new ScormPackageImportDto
+            {
+                ObjectKey = request.ScormPackage.ObjectKey,
+                LaunchPath = request.ScormPackage.LaunchPath,
+                ManifestTitle = request.ScormPackage.ManifestTitle,
+            },
             Chapters = request.Chapters.Select(chapter => new ImportChapterDto
             {
                 Title = chapter.Title,

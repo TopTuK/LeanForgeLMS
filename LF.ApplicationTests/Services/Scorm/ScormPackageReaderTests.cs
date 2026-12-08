@@ -1,6 +1,7 @@
 using System.IO.Compression;
 using System.Text;
 using LF.Application.Common.Exceptions;
+using LF.Application.ModelDto.Scorm;
 using LF.Application.Services.Scorm;
 
 namespace LF.ApplicationTests.Services.Scorm;
@@ -380,6 +381,23 @@ public class ScormPackageReaderTests
         var lesson = Assert.Single(Assert.Single(_reader.Read(package).Chapters).Lessons);
 
         Assert.Equal("<p>Intro</p><img src=\"https://cdn.example.com/a.png\" alt=\"Hosted\"><img src=\"//cdn.example.com/b.png\"><p>After</p>", lesson.Html);
+    }
+
+    [Fact]
+    public void Read_ScriptAndIframeLaunch_IsClassifiedAsLaunchPackage()
+    {
+        var manifest = SingleLessonManifest("identifierref=\"R1\"", "<resource identifier=\"R1\" href=\"index.html\" />");
+
+        using var package = Zip(
+            ("imsmanifest.xml", manifest),
+            ("index.html", "<html><body><iframe src=\"https://cdn.example.com/embed\"></iframe><script src=\"https://cdn.example.com/boot.js\"></script></body></html>"));
+
+        var outline = _reader.Read(package);
+
+        Assert.Equal(ScormPackageKind.Launch, outline.Kind);
+        Assert.Equal("index.html", outline.LaunchPath);
+        Assert.Equal("Lesson", outline.LaunchTitle);
+        Assert.Equal("<iframe src=\"https://cdn.example.com/embed\"></iframe><script src=\"https://cdn.example.com/boot.js\"></script>", Assert.Single(Assert.Single(outline.Chapters).Lessons).Html);
     }
 
     private static string SingleLessonManifest(string itemAttributes, string resources, string resourcesAttributes = "") => $$"""

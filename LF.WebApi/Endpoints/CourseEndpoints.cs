@@ -623,6 +623,8 @@ public sealed class CourseEndpoints : IEndpointGroup
         course.CoverColor?.ToString(),
         course.CoverType == CourseCoverType.Image ? $"/api/courses/{course.Id}/cover/image" : null,
         course.IsPublished,
+        course.IsScormCourse,
+        course.IsScormCourse ? $"/api/courses/{course.Id}/scorm/files/{course.ScormLaunchPath}" : null,
         course.CategoryId,
         course.CategoryName,
         course.CreatedByUserId,
