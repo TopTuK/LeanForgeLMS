@@ -2,6 +2,8 @@ using System.IO.Compression;
 using System.Text;
 using System.Xml;
 using System.Xml.Linq;
+using AngleSharp.Dom;
+using AngleSharp.Html.Parser;
 using LF.Application.Common.Exceptions;
 using LF.Application.ModelDto.Scorm;
 
@@ -10,6 +12,8 @@ namespace LF.Application.Services.Scorm;
 internal sealed class ScormPackageReader : IScormPackageReader
 {
     private const string Untitled = "Untitled";
+
+    private static readonly HtmlParser HtmlParser = new();
 
     public ScormCourseOutline Read(Stream package)
     {
@@ -95,7 +99,6 @@ internal sealed class ScormPackageReader : IScormPackageReader
         var resources = IndexResources(resourcesElement);
         var manifestBase = Attribute(manifest, "base");
         var resourcesBase = resourcesElement is null ? null : Attribute(resourcesElement, "base");
-        var organizationBase = Attribute(organization, "base");
 
         var chapters = new List<ScormChapterOutline>();
         var lessonCount = 0;
@@ -104,19 +107,7 @@ internal sealed class ScormPackageReader : IScormPackageReader
         foreach (var item in Children(organization, "item"))
         {
             var lessons = new List<ScormLessonOutline>();
-            var childItems = Children(item, "item").ToList();
-            if (childItems.Count == 0)
-            {
-                lessons.Add(ReadLesson(item, organizationBase, archive, packageRoot, resources, resourcesBase, manifestBase, ref bytesRead, ref htmlBytes));
-            }
-            else
-            {
-                if (Attribute(item, "identifierref") is not null)
-                    lessons.Add(ReadLesson(item, organizationBase, archive, packageRoot, resources, resourcesBase, manifestBase, ref bytesRead, ref htmlBytes));
-
-                foreach (var child in childItems)
-                    CollectLeaves(child, Combine(organizationBase, Attribute(item, "base")), archive, packageRoot, resources, resourcesBase, manifestBase, lessons, ref bytesRead, ref htmlBytes, depth: 2);
-            }
+            CollectLessons(item, archive, packageRoot, resources, resourcesBase, manifestBase, lessons, ref bytesRead, ref htmlBytes, depth: 1);
 
             if (lessons.Count == 0)
                 continue;
@@ -144,9 +135,11 @@ internal sealed class ScormPackageReader : IScormPackageReader
         };
     }
 
-    private static void CollectLeaves(
+    // An item can launch a resource and contain child items at the same time: its own lesson comes
+    // first, then its descendants. An item without a resource is a container, or at the leaves a
+    // lesson without content.
+    private static void CollectLessons(
         XElement item,
-        string? inheritedBase,
         ZipArchive archive,
         string packageRoot,
         IReadOnlyDictionary<string, ResourceLocation> resources,
@@ -161,20 +154,15 @@ internal sealed class ScormPackageReader : IScormPackageReader
             throw new InvalidScormPackageException("SCORM manifest is nested too deeply.");
 
         var children = Children(item, "item").ToList();
-        if (children.Count == 0)
-        {
-            lessons.Add(ReadLesson(item, inheritedBase, archive, packageRoot, resources, resourcesBase, manifestBase, ref bytesRead, ref htmlBytes));
-            return;
-        }
+        if (children.Count == 0 || Attribute(item, "identifierref") is not null)
+            lessons.Add(ReadLesson(item, archive, packageRoot, resources, resourcesBase, manifestBase, ref bytesRead, ref htmlBytes));
 
-        var nextBase = Combine(inheritedBase, Attribute(item, "base"));
         foreach (var child in children)
-            CollectLeaves(child, nextBase, archive, packageRoot, resources, resourcesBase, manifestBase, lessons, ref bytesRead, ref htmlBytes, depth + 1);
+            CollectLessons(child, archive, packageRoot, resources, resourcesBase, manifestBase, lessons, ref bytesRead, ref htmlBytes, depth + 1);
     }
 
     private static ScormLessonOutline ReadLesson(
         XElement item,
-        string? inheritedBase,
         ZipArchive archive,
         string packageRoot,
         IReadOnlyDictionary<string, ResourceLocation> resources,
@@ -186,14 +174,13 @@ internal sealed class ScormPackageReader : IScormPackageReader
         string? html = null;
         var identifierRef = Attribute(item, "identifierref");
         if (!string.IsNullOrEmpty(identifierRef))
-            html = TryReadHtml(identifierRef, Combine(inheritedBase, Attribute(item, "base")), archive, packageRoot, resources, resourcesBase, manifestBase, ref bytesRead, ref htmlBytes);
+            html = TryReadHtml(identifierRef, archive, packageRoot, resources, resourcesBase, manifestBase, ref bytesRead, ref htmlBytes);
 
         return new ScormLessonOutline { Title = ItemTitle(item), Html = html };
     }
 
     private static string? TryReadHtml(
         string identifierRef,
-        string? itemBase,
         ZipArchive archive,
         string packageRoot,
         IReadOnlyDictionary<string, ResourceLocation> resources,
@@ -205,14 +192,20 @@ internal sealed class ScormPackageReader : IScormPackageReader
         if (!resources.TryGetValue(identifierRef, out var resource) || string.IsNullOrWhiteSpace(resource.Href))
             return null;
 
-        var relative = Combine(manifestBase, Combine(resourcesBase, Combine(resource.BasePath, Combine(itemBase, resource.Href))));
+        // xml:base is inherited down the manifest: manifest -> resources -> resource. An item's own
+        // base only scopes the item subtree, so it never applies to the resource href.
+        var resourceBase = Resolve(Resolve(manifestBase, resourcesBase), resource.BasePath);
+        if (IsRemote(resourceBase) || IsRemote(resource.Href))
+            return null;
+
+        var relative = Resolve(resourceBase, resource.Href);
         if (IsRemote(relative))
             return null;
 
         if (IsDriveOrSchemePath(relative))
             throw new InvalidScormPackageException("SCORM package contains a path that escapes the package.");
 
-        var fullPath = NormalizeZipPath(string.IsNullOrEmpty(packageRoot) ? relative : Combine(packageRoot, relative));
+        var fullPath = NormalizeZipPath(string.IsNullOrEmpty(packageRoot) ? relative : $"{packageRoot}/{relative}");
         if (!IsHtmlPath(fullPath))
             return null;
 
@@ -222,7 +215,10 @@ internal sealed class ScormPackageReader : IScormPackageReader
 
         var bytes = ReadEntryBytes(entry, ref bytesRead);
         var html = ExtractBody(Encoding.UTF8.GetString(bytes).TrimStart('\uFEFF'));
-        if (html is null)
+        if (html is not null)
+            html = RemovePackageRelativeImages(html);
+
+        if (string.IsNullOrWhiteSpace(html))
             return null;
 
         htmlBytes += Encoding.UTF8.GetByteCount(html);
@@ -347,6 +343,41 @@ internal sealed class ScormPackageReader : IScormPackageReader
         return html.Length == 0 ? null : html;
     }
 
+    // Package files are not imported, so a package-relative image would resolve against the
+    // application route and break. Only images hosted elsewhere (absolute http(s) or
+    // protocol-relative URLs) survive; the author re-adds the others as lesson images.
+    private static string RemovePackageRelativeImages(string html)
+    {
+        if (!html.Contains("<img", StringComparison.OrdinalIgnoreCase))
+            return html;
+
+        var body = HtmlParser.ParseDocument(html).Body;
+        if (body is null)
+            return html;
+
+        var removed = false;
+        foreach (var image in body.QuerySelectorAll("img"))
+        {
+            if (IsExternallyHosted(image.GetAttribute("src")))
+                continue;
+
+            image.Remove();
+            removed = true;
+        }
+
+        return removed ? body.InnerHtml : html;
+    }
+
+    private static bool IsExternallyHosted(string? source)
+    {
+        if (string.IsNullOrWhiteSpace(source))
+            return false;
+
+        source = source.Trim();
+        return source.StartsWith("//", StringComparison.Ordinal)
+            || (Uri.TryCreate(source, UriKind.Absolute, out var uri) && uri.Scheme is "http" or "https");
+    }
+
     private static string ItemTitle(XElement item)
     {
         var title = Child(item, "title")?.Value.Trim();
@@ -381,13 +412,25 @@ internal sealed class ScormPackageReader : IScormPackageReader
 
     private static ZipArchiveEntry? FindEntry(ZipArchive archive, string path)
     {
+        ZipArchiveEntry? caseInsensitiveMatch = null;
+        var ambiguous = false;
+
         foreach (var entry in archive.Entries)
         {
-            if (string.Equals(NormalizeEntryName(entry.FullName), path, StringComparison.OrdinalIgnoreCase))
+            var name = NormalizeEntryName(entry.FullName);
+            if (string.Equals(name, path, StringComparison.Ordinal))
                 return entry;
+
+            if (string.Equals(name, path, StringComparison.OrdinalIgnoreCase))
+            {
+                // Case-insensitive lookup is only a fallback for packages authored on Windows; two
+                // entries that differ by case alone are too ambiguous to choose between.
+                ambiguous |= caseInsensitiveMatch is not null;
+                caseInsensitiveMatch = entry;
+            }
         }
 
-        return null;
+        return ambiguous ? null : caseInsensitiveMatch;
     }
 
     private static string NormalizeZipPath(string path)
@@ -450,19 +493,23 @@ internal sealed class ScormPackageReader : IScormPackageReader
         return colon >= 0 && (slash < 0 || colon < slash);
     }
 
-    private static string Combine(string? left, string? right)
+    // RFC 3986 base resolution for path references: a base that names a file ("content/page.html")
+    // only contributes its directory, and a reference starting with "/" replaces the whole path.
+    private static string Resolve(string? baseUri, string? reference)
     {
-        if (string.IsNullOrWhiteSpace(right))
-            return left?.Trim().TrimEnd('/') ?? "";
+        if (string.IsNullOrWhiteSpace(reference))
+            return baseUri?.Trim() ?? "";
 
-        right = StripQueryAndFragment(right.Trim());
-        if (right.StartsWith('/'))
-            return right.TrimStart('/');
+        reference = StripQueryAndFragment(reference.Trim());
+        if (reference.StartsWith('/'))
+            return reference.TrimStart('/');
 
-        if (string.IsNullOrWhiteSpace(left))
-            return right;
+        if (string.IsNullOrWhiteSpace(baseUri))
+            return reference;
 
-        return left.Trim().TrimEnd('/') + "/" + right;
+        var trimmedBase = StripQueryAndFragment(baseUri.Trim());
+        var lastSlash = trimmedBase.LastIndexOf('/');
+        return lastSlash >= 0 ? trimmedBase[..(lastSlash + 1)] + reference : reference;
     }
 
     private static string StripQueryAndFragment(string href)

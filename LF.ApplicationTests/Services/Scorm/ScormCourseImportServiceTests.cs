@@ -60,6 +60,46 @@ public class ScormCourseImportServiceTests
     }
 
     [Fact]
+    public async Task ImportAsync_TruncatesTitlesWithoutSplitingASurrogatePair()
+    {
+        var reader = new Mock<IScormPackageReader>();
+        reader.Setup(r => r.Read(It.IsAny<Stream>())).Returns(new ScormCourseOutline
+        {
+            Chapters =
+            [
+                new ScormChapterOutline
+                {
+                    Title = "Chapter",
+                    // 199 units + a surrogate pair: the 200-unit cut would land inside the emoji.
+                    Lessons =
+                    [
+                        new ScormLessonOutline { Title = new string('D', 199) + "\U0001F600", Html = "<p>Split</p>" },
+                        // 198 units + a complete surrogate pair: the cut lands cleanly after it.
+                        new ScormLessonOutline { Title = new string('E', 198) + "\U0001F600" + "x", Html = "<p>Whole</p>" },
+                    ],
+                },
+            ],
+        });
+
+        ImportCourseDto? captured = null;
+        var grpc = new Mock<IGrpcCourseService>();
+        grpc.Setup(g => g.ImportCourseAsync(It.IsAny<ImportCourseDto>(), 1, It.IsAny<CancellationToken>()))
+            .Callback<ImportCourseDto, int, CancellationToken>((dto, _, _) => captured = dto)
+            .ReturnsAsync(new CourseDetailDto { Title = "ok", ShortIntroduction = "s", Description = "d", CategoryName = "c" });
+
+        var service = new ScormCourseImportService(NullLogger<ScormCourseImportService>.Instance, reader.Object, grpc.Object);
+
+        await service.ImportAsync(Stream.Null, CallerDetails(categoryId: 1), createdByUserId: 1, TestContext.Current.CancellationToken);
+
+        Assert.NotNull(captured);
+        var splitCut = captured.Chapters[0].Lessons[0].Title;
+        Assert.Equal(new string('D', 199), splitCut);
+        var wholeCut = captured.Chapters[0].Lessons[1].Title;
+        Assert.Equal(200, wholeCut.Length);
+        Assert.Equal(new string('E', 198) + "\U0001F600", wholeCut);
+    }
+
+    [Fact]
     public async Task ImportAsync_IgnoresPackageTitleAndDescription()
     {
         var reader = new Mock<IScormPackageReader>();

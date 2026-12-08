@@ -78,6 +78,11 @@ public class RpcCourseService(
             var course = await _courseService.ImportCourseAsync(dto, request.CreatedByUserId);
             return ToReply(course);
         }
+        catch (InvalidScormPackageException ex)
+        {
+            // ResourceExhausted is what the client would see if the oversized reply were sent anyway.
+            throw new RpcException(new Status(StatusCode.ResourceExhausted, ex.Message));
+        }
         catch (ArgumentException ex)
         {
             throw new RpcException(new Status(StatusCode.InvalidArgument, ex.Message));

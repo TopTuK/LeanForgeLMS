@@ -464,7 +464,7 @@
             "load_error": "Could not load data. Please try again.",
             "dismiss_error": "Dismiss",
             "scorm_title": "Import from SCORM",
-            "scorm_hint": "The package adds chapters and lessons only. The title, description, pricing, enrollment and cover you entered are kept. The draft stays unpublished.",
+            "scorm_hint": "The package adds chapters and lessons only. The title, description, pricing, enrollment and cover you entered are kept. Images stored inside the package are not imported. The draft stays unpublished.",
             "scorm_file": "SCORM package",
             "scorm_import": "Import SCORM",
             "scorm_importing": "Importing…",

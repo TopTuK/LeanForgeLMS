@@ -3,6 +3,7 @@ using LF.Application.Services.Course;
 using LF.Application.Services.Enrollment;
 using LF.Application.Services.Payment;
 using LF.Application.Services.Promo;
+using LF.Application.Services.Scorm;
 using LF.Application.Services.Storage;
 using LF.Application.Services.User;
 using LF.Infrastructure.Services.Documents;
@@ -66,7 +67,7 @@ public static class DependencyInjection
         })
         .ConfigureChannel(options =>
         {
-            options.MaxReceiveMessageSize = 16 * 1024 * 1024;
+            options.MaxReceiveMessageSize = ScormPackageLimits.GrpcMaxMessageBytes;
         });
         services.AddScoped<IGrpcCourseService, Services.Course.GrpcCourseService>();
         services.AddScoped<IGrpcEnrollmentService, Services.Enrollment.GrpcEnrollmentService>();

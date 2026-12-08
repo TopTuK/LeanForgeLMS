@@ -27,6 +27,11 @@ internal static class ScormCourseOutlineMapper
     private static string RequiredTitle(string? value)
     {
         var trimmed = string.IsNullOrWhiteSpace(value) ? FallbackItemTitle : value.Trim();
-        return trimmed.Length <= MaxTitleLength ? trimmed : trimmed[..MaxTitleLength];
+        if (trimmed.Length <= MaxTitleLength)
+            return trimmed;
+
+        // varchar(200) counts UTF-16 code units; the cut must not split a surrogate pair (emoji).
+        var length = char.IsHighSurrogate(trimmed[MaxTitleLength - 1]) ? MaxTitleLength - 1 : MaxTitleLength;
+        return trimmed[..length];
     }
 }

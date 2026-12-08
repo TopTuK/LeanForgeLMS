@@ -77,6 +77,11 @@ internal sealed class GrpcCourseService(ILogger<GrpcCourseService> logger,
             var reply = await _courseServiceRpcClient.ImportCourseAsync(request, cancellationToken: cancellationToken);
             return reply.Adapt<CourseDetailDto>();
         }
+        catch (RpcException ex) when (ex.StatusCode == StatusCode.ResourceExhausted)
+        {
+            // The course service rejects an import whose sanitized lessons would not fit in the reply.
+            throw new InvalidScormPackageException(ex.Status.Detail);
+        }
         catch (RpcException ex) when (ex.StatusCode == StatusCode.InvalidArgument)
         {
             throw new ArgumentException(ex.Status.Detail);
