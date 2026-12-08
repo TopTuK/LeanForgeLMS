@@ -57,6 +57,16 @@ internal sealed class GrpcCourseService(ILogger<GrpcCourseService> logger,
             EnrollmentMode = (CourseEnrollmentMode)(int)dto.EnrollmentMode,
         };
 
+        if (dto.ScormPackage is not null)
+        {
+            request.ScormPackage = new ScormPackageImport
+            {
+                ObjectKey = dto.ScormPackage.ObjectKey,
+                LaunchPath = dto.ScormPackage.LaunchPath,
+                ManifestTitle = dto.ScormPackage.ManifestTitle,
+            };
+        }
+
         foreach (var chapter in dto.Chapters)
         {
             var chapterMessage = new ImportChapter { Title = chapter.Title };

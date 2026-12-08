@@ -14,7 +14,15 @@ public sealed class ImportCourseDto
     public CourseCoverType CoverType { get; init; } = CourseCoverType.None;
     public CourseCoverColor? CoverColor { get; init; }
     public int? CoverImageStorageObjectId { get; init; }
+    public ScormPackageImportDto? ScormPackage { get; init; }
     public IReadOnlyList<ImportChapterDto> Chapters { get; init; } = [];
+}
+
+public sealed class ScormPackageImportDto
+{
+    public string ObjectKey { get; init; } = null!;
+    public string LaunchPath { get; init; } = null!;
+    public string? ManifestTitle { get; init; }
 }
 
 public sealed class ImportChapterDto

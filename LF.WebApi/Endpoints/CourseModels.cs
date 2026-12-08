@@ -38,6 +38,8 @@ public sealed record CourseDetailResponse(
     string? CoverColor,
     string? CoverImageUrl,
     bool IsPublished,
+    bool IsScormCourse,
+    string? ScormLaunchUrl,
     int CategoryId,
     string CategoryName,
     int CreatedByUserId,

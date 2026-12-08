@@ -23,7 +23,10 @@ internal sealed class CourseReplyMappingConfig : IRegister
 
         config.NewConfig<CourseDetailReply, CourseDetailDto>()
             .Map(dest => dest.CreatedAt, src => src.CreatedAt.ToDateTime())
-            .Map(dest => dest.Price, src => ToPrice(src.PriceRub));
+            .Map(dest => dest.Price, src => ToPrice(src.PriceRub))
+            .Map(dest => dest.ScormPackageObjectKey, src => src.ScormPackageObjectKey)
+            .Map(dest => dest.ScormLaunchPath, src => src.ScormLaunchPath)
+            .Map(dest => dest.ScormManifestTitle, src => src.ScormManifestTitle);
 
         config.NewConfig<CourseSummaryReply, CourseSummaryDto>()
             .Map(dest => dest.CreatedAt, src => src.CreatedAt.ToDateTime())

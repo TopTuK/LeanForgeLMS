@@ -84,6 +84,9 @@ internal sealed class CourseService(
 
         await ApplyCoverAsync(course, dto.CoverType, dto.CoverColor, dto.CoverImageStorageObjectId);
 
+        if (dto.ScormPackage is not null)
+            course.SetScormPackage(dto.ScormPackage.ObjectKey, dto.ScormPackage.LaunchPath, dto.ScormPackage.ManifestTitle);
+
         long htmlBytes = 0;
         foreach (var chapterDto in dto.Chapters)
         {

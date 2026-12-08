@@ -174,6 +174,13 @@ message ImportCourseRequest {
   CoursePricingType pricing_type = 10;
   google.protobuf.StringValue price_rub = 11;
   CourseEnrollmentMode enrollment_mode = 12;
+  ScormPackageImport scorm_package = 13;
+}
+
+message ScormPackageImport {
+  string object_key = 1;
+  string launch_path = 2;
+  google.protobuf.StringValue manifest_title = 3;
 }
 
 message ImportChapter {
@@ -241,6 +248,10 @@ message CourseDetailReply {
   CoursePricingType pricing_type = 16;
   google.protobuf.StringValue price_rub = 17;
   CourseEnrollmentMode enrollment_mode = 18;
+  bool is_scorm_course = 19;
+  google.protobuf.StringValue scorm_package_object_key = 20;
+  google.protobuf.StringValue scorm_launch_path = 21;
+  google.protobuf.StringValue scorm_manifest_title = 22;
 }
 
 message ChapterReply {
@@ -702,6 +713,10 @@ message EnrollmentDetailReply {
   google.protobuf.StringValue price_paid = 9;
   // The course has been unpublished by an admin; chapters come back empty until it is published again.
   bool is_course_unavailable = 10;
+  bool is_scorm_course = 11;
+  google.protobuf.StringValue scorm_package_object_key = 12;
+  google.protobuf.StringValue scorm_launch_path = 13;
+  google.protobuf.StringValue scorm_manifest_title = 14;
 }
 
 message EnrollmentChapterReply {
@@ -771,6 +786,10 @@ message CoursePreviewReply {
   google.protobuf.StringValue price_rub = 16;
   optional EnrollmentStatus enrollment_status = 17;
   CourseEnrollmentMode enrollment_mode = 18;
+  bool is_scorm_course = 19;
+  google.protobuf.StringValue scorm_package_object_key = 20;
+  google.protobuf.StringValue scorm_launch_path = 21;
+  google.protobuf.StringValue scorm_manifest_title = 22;
 }
 
 message CoursePreviewChapterReply {

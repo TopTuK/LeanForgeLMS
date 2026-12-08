@@ -44,6 +44,10 @@ public class CourseReplyMappingConfigTests
             PricingType = CoursePricingType.Paid,
             PriceRub = "1990.50",
             EnrollmentMode = CourseEnrollmentMode.Open,
+            IsScormCourse = true,
+            ScormPackageObjectKey = "scorm-packages/abc.zip",
+            ScormLaunchPath = "index.html",
+            ScormManifestTitle = "Kanban",
             Chapters =
             {
                 new ChapterReply
@@ -119,6 +123,10 @@ public class CourseReplyMappingConfigTests
         Assert.Equal(AppPricingType.Paid, result.PricingType);
         Assert.Equal(1990.50m, result.Price);
         Assert.Equal(AppEnrollmentMode.Open, result.EnrollmentMode);
+        Assert.True(result.IsScormCourse);
+        Assert.Equal("scorm-packages/abc.zip", result.ScormPackageObjectKey);
+        Assert.Equal("index.html", result.ScormLaunchPath);
+        Assert.Equal("Kanban", result.ScormManifestTitle);
 
         var chapter = Assert.Single(result.Chapters);
         Assert.Equal(1, chapter.Id);

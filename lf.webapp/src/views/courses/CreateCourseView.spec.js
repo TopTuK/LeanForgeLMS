@@ -108,6 +108,22 @@ describe('CreateCourseView', () => {
     expect(routerPush).toHaveBeenCalledWith({ name: 'CourseEdit', params: { id: 9 } });
   });
 
+  it('opens the SCORM player route when the imported draft is SCORM-backed', async () => {
+    const user = userEvent.setup();
+    importCourse.mockResolvedValue({ id: 9, isScormCourse: true });
+    renderComponent(CreateCourseView);
+
+    await fillRequiredDetails(user);
+    await user.click(screen.getByRole('button', { name: 'Continue' }));
+
+    const file = new File(['PK'], 'course.zip', { type: 'application/zip' });
+    await user.upload(screen.getByLabelText('SCORM package'), file);
+    await user.click(screen.getByRole('button', { name: 'Import SCORM' }));
+
+    await waitFor(() => expect(importCourse).toHaveBeenCalledWith(file, courseDetails));
+    expect(routerPush).toHaveBeenCalledWith({ name: 'CourseScorm', params: { id: 9 } });
+  });
+
   it('asks for a package before importing', async () => {
     const user = userEvent.setup();
     renderComponent(CreateCourseView);

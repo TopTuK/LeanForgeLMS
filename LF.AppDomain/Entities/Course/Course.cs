@@ -23,6 +23,10 @@ public sealed class Course
     public CoursePricingType PricingType { get; private set; }
     public decimal? Price { get; private set; }
     public CourseEnrollmentMode EnrollmentMode { get; private set; }
+    public string? ScormPackageObjectKey { get; private set; }
+    public string? ScormLaunchPath { get; private set; }
+    public string? ScormManifestTitle { get; private set; }
+    public bool IsScormCourse => !string.IsNullOrWhiteSpace(ScormPackageObjectKey) && !string.IsNullOrWhiteSpace(ScormLaunchPath);
     public int CategoryId { get; private set; }
     public Category Category { get; private set; } = null!;
     public int CreatedByUserId { get; private set; }
@@ -174,6 +178,12 @@ public sealed class Course
 
     public void Publish()
     {
+        if (IsScormCourse)
+        {
+            IsPublished = true;
+            return;
+        }
+
         if (_chapters.Count == 0)
             throw new InvalidOperationException("Cannot publish a course without chapters.");
 
@@ -257,5 +267,18 @@ public sealed class Course
         CoverColor = null;
         CoverImageStorageObjectId = null;
         CoverImageStorageObject = null;
+    }
+
+    public void SetScormPackage(string objectKey, string launchPath, string? manifestTitle)
+    {
+        if (string.IsNullOrWhiteSpace(objectKey))
+            throw new ArgumentException("SCORM package object key cannot be empty.", nameof(objectKey));
+
+        if (string.IsNullOrWhiteSpace(launchPath))
+            throw new ArgumentException("SCORM launch path cannot be empty.", nameof(launchPath));
+
+        ScormPackageObjectKey = objectKey.Trim();
+        ScormLaunchPath = launchPath.Trim();
+        ScormManifestTitle = string.IsNullOrWhiteSpace(manifestTitle) ? null : manifestTitle.Trim();
     }
 }

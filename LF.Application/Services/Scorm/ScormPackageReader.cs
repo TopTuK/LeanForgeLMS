@@ -15,7 +15,7 @@ internal sealed class ScormPackageReader : IScormPackageReader
 
     private static readonly HtmlParser HtmlParser = new();
 
-    public ScormCourseOutline Read(Stream package)
+    public ScormPackageReadResult Read(Stream package)
     {
         ArgumentNullException.ThrowIfNull(package);
 
@@ -69,7 +69,7 @@ internal sealed class ScormPackageReader : IScormPackageReader
         }
     }
 
-    private static ScormCourseOutline ReadArchive(ZipArchive archive)
+    private static ScormPackageReadResult ReadArchive(ZipArchive archive)
     {
         if (archive.Entries.Count > ScormPackageLimits.MaxEntries)
             throw new InvalidScormPackageException("SCORM package contains too many files.");
@@ -103,11 +103,15 @@ internal sealed class ScormPackageReader : IScormPackageReader
         var chapters = new List<ScormChapterOutline>();
         var lessonCount = 0;
         long htmlBytes = 0;
+        string? launchPath = null;
+        string? launchTitle = null;
+        var requiresLaunchRuntime = false;
 
         foreach (var item in Children(organization, "item"))
         {
             var lessons = new List<ScormLessonOutline>();
-            CollectLessons(item, archive, packageRoot, resources, resourcesBase, manifestBase, lessons, ref bytesRead, ref htmlBytes, depth: 1);
+            CollectLessons(item, archive, packageRoot, resources, resourcesBase, manifestBase, lessons, ref bytesRead, ref htmlBytes,
+                ref launchPath, ref launchTitle, ref requiresLaunchRuntime, depth: 1);
 
             if (lessons.Count == 0)
                 continue;
@@ -126,11 +130,14 @@ internal sealed class ScormPackageReader : IScormPackageReader
         if (lessonCount == 0)
             throw new InvalidScormPackageException("SCORM package does not contain any lessons.");
 
-        return new ScormCourseOutline
+        return new ScormPackageReadResult
         {
+            Kind = requiresLaunchRuntime && !string.IsNullOrWhiteSpace(launchPath) ? ScormPackageKind.Launch : ScormPackageKind.NativeImport,
             OrganizationTitle = NullIfWhiteSpace(Child(organization, "title")?.Value),
             LomTitle = LomText(manifest, "title") ?? LomText(organization, "title"),
             LomDescription = LomText(manifest, "description") ?? LomText(organization, "description"),
+            LaunchPath = launchPath,
+            LaunchTitle = launchTitle,
             Chapters = chapters,
         };
     }
@@ -148,6 +155,9 @@ internal sealed class ScormPackageReader : IScormPackageReader
         List<ScormLessonOutline> lessons,
         ref long bytesRead,
         ref long htmlBytes,
+        ref string? launchPath,
+        ref string? launchTitle,
+        ref bool requiresLaunchRuntime,
         int depth)
     {
         if (depth > ScormPackageLimits.MaxItemDepth)
@@ -155,13 +165,24 @@ internal sealed class ScormPackageReader : IScormPackageReader
 
         var children = Children(item, "item").ToList();
         if (children.Count == 0 || Attribute(item, "identifierref") is not null)
-            lessons.Add(ReadLesson(item, archive, packageRoot, resources, resourcesBase, manifestBase, ref bytesRead, ref htmlBytes));
+        {
+            var lesson = ReadLesson(item, archive, packageRoot, resources, resourcesBase, manifestBase, ref bytesRead, ref htmlBytes);
+            lessons.Add(lesson.Outline);
+            if (launchPath is null && lesson.LaunchPath is not null)
+            {
+                launchPath = lesson.LaunchPath;
+                launchTitle = lesson.Outline.Title;
+            }
+
+            requiresLaunchRuntime |= lesson.RequiresLaunchRuntime;
+        }
 
         foreach (var child in children)
-            CollectLessons(child, archive, packageRoot, resources, resourcesBase, manifestBase, lessons, ref bytesRead, ref htmlBytes, depth + 1);
+            CollectLessons(child, archive, packageRoot, resources, resourcesBase, manifestBase, lessons, ref bytesRead, ref htmlBytes,
+                ref launchPath, ref launchTitle, ref requiresLaunchRuntime, depth + 1);
     }
 
-    private static ScormLessonOutline ReadLesson(
+    private static ScormLessonReadResult ReadLesson(
         XElement item,
         ZipArchive archive,
         string packageRoot,
@@ -171,15 +192,18 @@ internal sealed class ScormPackageReader : IScormPackageReader
         ref long bytesRead,
         ref long htmlBytes)
     {
-        string? html = null;
+        ScormHtmlResource? html = null;
         var identifierRef = Attribute(item, "identifierref");
         if (!string.IsNullOrEmpty(identifierRef))
             html = TryReadHtml(identifierRef, archive, packageRoot, resources, resourcesBase, manifestBase, ref bytesRead, ref htmlBytes);
 
-        return new ScormLessonOutline { Title = ItemTitle(item), Html = html };
+        return new ScormLessonReadResult(
+            new ScormLessonOutline { Title = ItemTitle(item), Html = html?.Html },
+            html?.PackagePath,
+            html?.RequiresLaunchRuntime == true);
     }
 
-    private static string? TryReadHtml(
+    private static ScormHtmlResource? TryReadHtml(
         string identifierRef,
         ZipArchive archive,
         string packageRoot,
@@ -214,7 +238,8 @@ internal sealed class ScormPackageReader : IScormPackageReader
             return null;
 
         var bytes = ReadEntryBytes(entry, ref bytesRead);
-        var html = ExtractBody(Encoding.UTF8.GetString(bytes).TrimStart('\uFEFF'));
+        var document = Encoding.UTF8.GetString(bytes).TrimStart('\uFEFF');
+        var html = ExtractBody(document);
         if (html is not null)
             html = RemovePackageRelativeImages(html);
 
@@ -225,7 +250,7 @@ internal sealed class ScormPackageReader : IScormPackageReader
         if (htmlBytes > ScormPackageLimits.MaxHtmlBytes)
             throw new InvalidScormPackageException("SCORM lesson HTML is too large.");
 
-        return html;
+        return new ScormHtmlResource(html, fullPath, RequiresLaunchRuntime(document));
     }
 
     private static (string ManifestPath, string PackageRoot) FindManifest(ZipArchive archive)
@@ -376,6 +401,18 @@ internal sealed class ScormPackageReader : IScormPackageReader
         source = source.Trim();
         return source.StartsWith("//", StringComparison.Ordinal)
             || (Uri.TryCreate(source, UriKind.Absolute, out var uri) && uri.Scheme is "http" or "https");
+    }
+
+    private static bool RequiresLaunchRuntime(string html)
+    {
+        if (string.IsNullOrWhiteSpace(html))
+            return false;
+
+        return html.Contains("<script", StringComparison.OrdinalIgnoreCase)
+            || html.Contains("<iframe", StringComparison.OrdinalIgnoreCase)
+            || html.Contains("<frame", StringComparison.OrdinalIgnoreCase)
+            || html.Contains("<object", StringComparison.OrdinalIgnoreCase)
+            || html.Contains("<embed", StringComparison.OrdinalIgnoreCase);
     }
 
     private static string ItemTitle(XElement item)
@@ -539,4 +576,6 @@ internal sealed class ScormPackageReader : IScormPackageReader
         element.Attributes().FirstOrDefault(attribute => attribute.Name.LocalName.Equals(localName, StringComparison.OrdinalIgnoreCase))?.Value;
 
     private sealed record ResourceLocation(string? Href, string? BasePath);
+    private sealed record ScormHtmlResource(string Html, string PackagePath, bool RequiresLaunchRuntime);
+    private sealed record ScormLessonReadResult(ScormLessonOutline Outline, string? LaunchPath, bool RequiresLaunchRuntime);
 }
