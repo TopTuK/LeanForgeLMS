@@ -1,5 +1,5 @@
 <script setup>
-import { Type, Image, Film, Headphones, ListChecks, Paperclip } from 'lucide-vue-next';
+import { Type, Image, Film, Headphones, ListChecks, Paperclip, LayoutGrid } from 'lucide-vue-next';
 import { useI18n } from 'vue-i18n';
 
 const props = defineProps({
@@ -47,6 +47,12 @@ const types = [
     labelKey: 'courses.lessonEditor.parts.type_files',
     descKey: 'courses.lessonEditor.parts.desc_files',
     icon: Paperclip,
+  },
+  {
+    type: 'cards',
+    labelKey: 'courses.lessonEditor.parts.type_cards',
+    descKey: 'courses.lessonEditor.parts.desc_cards',
+    icon: LayoutGrid,
   },
 ];
 

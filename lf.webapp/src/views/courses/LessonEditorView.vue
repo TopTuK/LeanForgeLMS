@@ -133,6 +133,10 @@ async function persist() {
     errorMessage.value = t('courses.lessonEditor.parts.uploads_pending');
     return false;
   }
+  if (partStore.isDirty(lessonId.value) && !partStore.revealCardErrors(lessonId.value)) {
+    errorMessage.value = t('courses.lessonEditor.parts.cards.incomplete');
+    return false;
+  }
 
   const generation = ++saveGeneration;
   const metaDirty = title.value !== savedTitle.value

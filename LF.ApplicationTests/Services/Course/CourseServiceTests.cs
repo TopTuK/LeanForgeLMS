@@ -606,6 +606,37 @@ public class CourseServiceTests
     }
 
     [Fact]
+    public async Task ReplaceLessonPartsAsync_Owner_ReplacesCardGrid()
+    {
+        var category = Category.Create("Backend");
+        var course = DomainCourse.Create("Title", "Short", "Description", category, createdByUserId: 1, DateTime.UtcNow);
+        var chapter = course.AddChapter("Chapter 1");
+        var lesson = chapter.AddLesson("Lesson 1");
+        var service = CreateService([course], [category], out var dbContextMock);
+        var parts = new List<ReplaceLessonPartInputDto>
+        {
+            new()
+            {
+                PartType = LessonPartType.Cards,
+                Cards =
+                [
+                    new LessonCardInputDto { Title = "Focus", Description = "One thing at a time" },
+                    new LessonCardInputDto { Title = "Flow", Description = "Remove waiting" },
+                ],
+            },
+        };
+
+        var result = await service.ReplaceLessonPartsAsync(course.Id, chapter.Id, lesson.Id, parts, actingUserId: 1, isAdmin: false);
+
+        Assert.NotNull(result);
+        var cards = result!.Chapters.Single().Lessons.Single().Parts.Single().Cards;
+        Assert.Equal(["Focus", "Flow"], cards.Select(c => c.Title));
+        Assert.Equal(["One thing at a time", "Remove waiting"], cards.Select(c => c.Description));
+        Assert.Equal([1, 2], cards.Select(c => c.SortOrder));
+        dbContextMock.Verify(c => c.SaveChangesAsync(It.IsAny<CancellationToken>()), Times.Once);
+    }
+
+    [Fact]
     public async Task ReplaceLessonPartsAsync_NotOwnerNotAdmin_ThrowsCourseAuthorizationException()
     {
         // Arrange

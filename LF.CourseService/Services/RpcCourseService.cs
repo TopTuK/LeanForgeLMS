@@ -309,6 +309,11 @@ public class RpcCourseService(
                 FileName = f.FileName,
                 StorageObjectId = f.StorageObjectId,
             })],
+            Cards = p.Cards.Count == 0 ? null : [.. p.Cards.Select(c => new LessonCardInputDto
+            {
+                Title = c.Title,
+                Description = c.Description,
+            })],
         }).ToList();
 
         var course = await GuardedAsync(() =>
@@ -709,6 +714,9 @@ public class RpcCourseService(
 
         reply.Files.Clear();
         reply.Files.AddRange(dto.Files.Select(f => f.Adapt<LessonPartFileReply>()));
+
+        reply.Cards.Clear();
+        reply.Cards.AddRange(dto.Cards.Select(c => c.Adapt<LessonCardReply>()));
 
         return reply;
     }

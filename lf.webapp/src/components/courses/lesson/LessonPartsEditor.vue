@@ -12,6 +12,7 @@ import LessonMediaPart from './LessonMediaPart.vue';
 import LessonImagesPart from './LessonImagesPart.vue';
 import LessonQuizPart from './LessonQuizPart.vue';
 import LessonFilesPart from './LessonFilesPart.vue';
+import LessonCardGridPart from './LessonCardGridPart.vue';
 
 const props = defineProps({
   lessonId: { type: Number, required: true },
@@ -189,6 +190,13 @@ onBeforeUnmount(() => {
                 :disabled="disabled"
                 @files="onFiles(part, $event)"
                 @remove="partStore.removeFileFromPart(lessonId, part.id, $event)"
+              />
+              <LessonCardGridPart
+                v-else-if="part.type === 'cards'"
+                :cards="part.cards"
+                :disabled="disabled"
+                :show-errors="partStore.cardErrorsRevealed"
+                @update:cards="partStore.updateCards(lessonId, part.id, $event)"
               />
               <LessonMediaPart
                 v-else

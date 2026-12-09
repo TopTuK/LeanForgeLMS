@@ -67,7 +67,7 @@ public sealed class Lesson
 
         _parts.Clear();
         for (var i = 0; i < parts.Count; i++)
-            _parts.Add(LessonPart.Create(parts[i].PartType, i + 1, parts[i].Html, parts[i].StorageObject, parts[i].QuizQuestions, parts[i].QuizPassThresholdPercent, parts[i].Files));
+            _parts.Add(LessonPart.Create(parts[i].PartType, i + 1, parts[i].Html, parts[i].StorageObject, parts[i].QuizQuestions, parts[i].QuizPassThresholdPercent, parts[i].Files, parts[i].Cards));
 
         return before != PartsFingerprint();
     }
@@ -96,11 +96,22 @@ public sealed class Lesson
             foreach (var file in part.Files.OrderBy(f => f.SortOrder))
                 builder.Append('F').Append(file.FileName).Append(Sep).Append(file.StorageObject?.Id ?? file.StorageObjectId).Append(Sep);
 
+            foreach (var card in part.Cards.OrderBy(c => c.SortOrder))
+            {
+                // Length prefixes keep a separator inside one field from matching a different split.
+                builder.Append('C');
+                AppendCounted(builder, card.Title);
+                AppendCounted(builder, card.Description);
+            }
+
             builder.Append('');
         }
 
         return builder.ToString();
     }
+
+    private static void AppendCounted(System.Text.StringBuilder builder, string value) =>
+        builder.Append(value.Length).Append(':').Append(value);
 
     internal void SetSortOrder(int sortOrder) => SortOrder = sortOrder;
 }

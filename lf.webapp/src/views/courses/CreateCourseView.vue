@@ -2,6 +2,7 @@
 import { computed, onMounted, ref } from 'vue';
 import { useI18n } from 'vue-i18n';
 import { useRouter } from 'vue-router';
+import { Package, PenLine, Upload, X } from 'lucide-vue-next';
 import { fetchCategories, fetchCourses, createCourse, importCourse } from '@/services/courseService';
 import CourseDetailsForm from '@/components/courses/form/CourseDetailsForm.vue';
 import StudioShell from '@/components/courses/studio/StudioShell.vue';
@@ -28,7 +29,11 @@ const step = ref('details');
 const submitting = ref(false);
 const errorMessage = ref('');
 const scormFile = ref(null);
+const scormInput = ref(null);
+const dragging = ref(false);
 const importing = ref(false);
+
+const scormSizeLabel = computed(() => formatFileSize(scormFile.value?.size));
 
 const drafts = ref([]);
 const draftsLoading = ref(false);
@@ -107,6 +112,59 @@ async function handleSubmit() {
   }
 }
 
+function formatFileSize(bytes) {
+  if (!Number.isFinite(bytes) || bytes < 0) return '';
+  if (bytes < 1024) return `${bytes} B`;
+  const units = ['KB', 'MB'];
+  let value = bytes / 1024;
+  let unitIndex = 0;
+  while (value >= 1024 && unitIndex < units.length - 1) {
+    value /= 1024;
+    unitIndex += 1;
+  }
+  return `${value.toFixed(value >= 10 ? 0 : 1)} ${units[unitIndex]}`;
+}
+
+function isZip(file) {
+  return file?.type === 'application/zip'
+    || file?.type === 'application/x-zip-compressed'
+    || file?.name?.toLowerCase().endsWith('.zip');
+}
+
+function assignScormFile(file) {
+  if (!file) {
+    scormFile.value = null;
+    return;
+  }
+  if (!isZip(file)) {
+    errorMessage.value = t('courses.create.scorm_invalid');
+    scormFile.value = null;
+    return;
+  }
+  errorMessage.value = '';
+  scormFile.value = file;
+}
+
+function resetScormPicker() {
+  if (scormInput.value) scormInput.value.value = '';
+}
+
+function handleScormFile(event) {
+  assignScormFile(event.target.files?.[0] ?? null);
+}
+
+function onScormDrop(event) {
+  dragging.value = false;
+  if (importing.value || submitting.value) return;
+  resetScormPicker();
+  assignScormFile(event.dataTransfer?.files?.[0] ?? null);
+}
+
+function clearScormFile() {
+  scormFile.value = null;
+  resetScormPicker();
+}
+
 function routeAfterImport(course) {
   if (course?.isScormCourse) {
     router.push({ name: 'CourseScorm', params: { id: course.id } });
@@ -114,10 +172,6 @@ function routeAfterImport(course) {
   }
 
   router.push({ name: 'CourseEdit', params: { id: course.id } });
-}
-
-function handleScormFile(event) {
-  scormFile.value = event.target.files?.[0] ?? null;
 }
 
 async function handleImport() {
@@ -227,14 +281,23 @@ async function handleImport() {
 
           <div class="create-methods">
             <section
-              class="create-method"
+              class="choice"
               aria-labelledby="manual-create-title"
             >
-              <h3 id="manual-create-title">
-                {{ $t('courses.create.manual_title') }}
-              </h3>
-              <p>{{ $t('courses.create.manual_hint') }}</p>
+              <span
+                class="choice__icon"
+                aria-hidden="true"
+              >
+                <PenLine :size="18" />
+              </span>
+              <div class="choice__copy">
+                <h3 id="manual-create-title">
+                  {{ $t('courses.create.manual_title') }}
+                </h3>
+                <p>{{ $t('courses.create.manual_hint') }}</p>
+              </div>
               <StudioButton
+                class="choice__action"
                 variant="primary"
                 :disabled="submitting || importing"
                 @click="handleSubmit"
@@ -244,25 +307,69 @@ async function handleImport() {
             </section>
 
             <section
-              class="create-method"
+              class="choice"
               aria-labelledby="scorm-import-title"
             >
-              <h3 id="scorm-import-title">
-                {{ $t('courses.create.scorm_title') }}
-              </h3>
-              <p>{{ $t('courses.create.scorm_hint') }}</p>
-              <p>{{ $t('courses.create.scorm_launch_mode') }}</p>
-              <label class="scorm-import__file">
-                <span>{{ $t('courses.create.scorm_file') }}</span>
-                <input
-                  type="file"
-                  accept=".zip,application/zip"
-                  :disabled="importing || submitting"
-                  @change="handleScormFile"
+              <span
+                class="choice__icon"
+                aria-hidden="true"
+              >
+                <Package :size="18" />
+              </span>
+              <div class="choice__copy">
+                <h3 id="scorm-import-title">
+                  {{ $t('courses.create.scorm_title') }}
+                </h3>
+                <p>{{ $t('courses.create.scorm_hint') }}</p>
+              </div>
+
+              <div class="choice__drop">
+                <label
+                  class="drop"
+                  :class="{ 'drop--active': dragging, 'drop--filled': scormFile }"
+                  @dragover.prevent="dragging = !importing && !submitting"
+                  @dragleave.self="dragging = false"
+                  @drop.prevent="onScormDrop"
                 >
-              </label>
+                  <input
+                    ref="scormInput"
+                    class="drop__input"
+                    type="file"
+                    accept=".zip,application/zip"
+                    :aria-label="$t('courses.create.scorm_file')"
+                    :disabled="importing || submitting"
+                    @change="handleScormFile"
+                  >
+                  <Upload
+                    v-if="!scormFile"
+                    :size="18"
+                    aria-hidden="true"
+                  />
+                  <span class="drop__title">
+                    {{ scormFile ? scormFile.name : $t('courses.create.scorm_drop') }}
+                  </span>
+                  <span class="drop__meta">
+                    {{ scormFile ? scormSizeLabel : $t('courses.create.scorm_browse') }}
+                  </span>
+                </label>
+                <button
+                  v-if="scormFile"
+                  type="button"
+                  class="drop__clear"
+                  :aria-label="$t('courses.create.scorm_remove')"
+                  :disabled="importing || submitting"
+                  @click="clearScormFile"
+                >
+                  <X
+                    :size="14"
+                    aria-hidden="true"
+                  />
+                </button>
+              </div>
+
               <StudioButton
-                variant="primary"
+                class="choice__action"
+                :variant="scormFile ? 'primary' : 'ghost'"
                 :disabled="importing || submitting"
                 @click="handleImport"
               >
@@ -454,17 +561,17 @@ async function handleImport() {
 .create-recap {
   display: flex;
   flex-wrap: wrap;
-  gap: 0.35rem 0.85rem;
-  margin: 0 0 1.25rem;
-  color: var(--color-ink);
-  font-size: 0.95rem;
-  font-weight: 700;
+  gap: 0.4rem;
+  margin: 0 0 1.35rem;
 }
 
-.create-recap span + span::before {
-  content: '·';
-  margin-right: 0.85rem;
-  color: var(--color-ink-muted);
+.create-recap span {
+  padding: 0.2rem 0.6rem;
+  border: 1px solid var(--color-border-subtle);
+  border-radius: 999px;
+  background: var(--color-surface-900);
+  color: var(--color-ink);
+  font-size: 0.78rem;
   font-weight: 600;
 }
 
@@ -477,48 +584,146 @@ async function handleImport() {
 }
 
 .create-methods {
-  display: grid;
-  gap: 1rem;
-}
-
-@media (min-width: 720px) {
-  .create-methods {
-    grid-template-columns: 1fr 1fr;
-  }
-}
-
-.create-method {
   display: flex;
   flex-direction: column;
-  align-items: flex-start;
   gap: 0.75rem;
-  padding: 1.15rem;
+}
+
+.choice {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  column-gap: 0.85rem;
+  row-gap: 0.2rem;
+  padding: 1rem 1.05rem 1.05rem;
   border: 1px solid var(--color-border-subtle);
+  border-radius: 0.9rem;
+  background: var(--color-surface-950);
+}
+
+.choice__icon {
+  grid-row: 1;
+  display: grid;
+  place-items: center;
+  width: 2.25rem;
+  height: 2.25rem;
+  border-radius: 0.65rem;
+  background: var(--color-surface-900);
+  color: var(--color-ink);
+}
+
+.choice__copy h3 {
+  margin: 0.15rem 0 0;
+  color: var(--color-ink);
+  font-size: 0.98rem;
+  font-weight: 700;
+  letter-spacing: -0.01em;
+}
+
+.choice__copy p {
+  margin: 0.25rem 0 0;
+  color: var(--color-ink-muted);
+  font-size: 0.86rem;
+  line-height: 1.45;
+}
+
+.choice__action {
+  grid-column: 2;
+  justify-self: start;
+  margin-top: 0.7rem;
+}
+
+.choice__drop {
+  position: relative;
+  grid-column: 1 / -1;
+  margin-top: 0.75rem;
+}
+
+.drop {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 0.2rem;
+  min-height: 6.25rem;
+  padding: 1rem 2.25rem;
+  border: 1px dashed var(--color-border-subtle);
   border-radius: 0.75rem;
   background: var(--color-surface-900);
-}
-
-.create-method h3 {
-  margin: 0;
-  color: var(--color-ink);
-  font-size: 1.02rem;
-  font-weight: 700;
-}
-
-.create-method p {
-  margin: 0;
   color: var(--color-ink-muted);
-  font-size: 0.9rem;
-  line-height: 1.5;
+  text-align: center;
+  cursor: pointer;
+  transition: border-color 0.12s ease, background-color 0.12s ease, color 0.12s ease;
 }
 
-.scorm-import__file {
-  display: flex;
-  flex-direction: column;
-  gap: 0.35rem;
+.drop:hover,
+.drop--active {
+  border-color: var(--color-ink-faint, var(--color-ink-muted));
+  background: var(--color-surface-950);
   color: var(--color-ink);
-  font-size: 0.88rem;
+}
+
+.drop:focus-within {
+  outline: 2px solid var(--color-ring);
+  outline-offset: 2px;
+}
+
+.drop--filled {
+  align-items: flex-start;
+  text-align: left;
+  border-style: solid;
+  background: var(--color-surface-950);
+  color: var(--color-ink);
+}
+
+.drop__input {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  padding: 0;
+  margin: -1px;
+  overflow: hidden;
+  clip: rect(0, 0, 0, 0);
+  white-space: nowrap;
+  border: 0;
+}
+
+.drop__title {
+  max-width: 100%;
+  color: var(--color-ink);
+  font-size: 0.9rem;
   font-weight: 600;
+  overflow-wrap: anywhere;
+}
+
+.drop__meta {
+  font-size: 0.78rem;
+  font-weight: 600;
+}
+
+.drop__clear {
+  position: absolute;
+  top: 0.55rem;
+  right: 0.55rem;
+  display: grid;
+  place-items: center;
+  width: 1.7rem;
+  height: 1.7rem;
+  padding: 0;
+  border: 0;
+  border-radius: 999px;
+  background: transparent;
+  color: var(--color-ink-muted);
+  cursor: pointer;
+}
+
+.drop__clear:hover:not(:disabled) {
+  background: var(--color-surface-900);
+  color: var(--color-ink);
+}
+
+.drop__clear:disabled {
+  opacity: 0.45;
+  cursor: not-allowed;
 }
 
 .create-drafts {

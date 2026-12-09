@@ -465,6 +465,11 @@ public sealed class CourseEndpoints : IEndpointGroup
                     FileName = f.FileName,
                     StorageObjectId = f.StorageObjectId,
                 }).ToList(),
+                Cards = p.Cards?.Select(c => new LessonCardInputDto
+                {
+                    Title = c.Title,
+                    Description = c.Description,
+                }).ToList(),
             }).ToList();
 
             try
@@ -659,7 +664,11 @@ public sealed class CourseEndpoints : IEndpointGroup
             : $"/api/courses/{courseId}/chapters/{chapterId}/lessons/{lessonId}/parts/{part.Id}/media",
         part.PartType == LessonPartType.Quiz ? [.. part.QuizQuestions.Select(ToQuizQuestionResponse)] : null,
         part.PartType == LessonPartType.Quiz ? part.QuizPassThresholdPercent : null,
-        part.PartType is LessonPartType.Files or LessonPartType.Image ? [.. part.Files.Select(f => ToLessonPartFileResponse(courseId, chapterId, lessonId, part.Id, f))] : null);
+        part.PartType is LessonPartType.Files or LessonPartType.Image ? [.. part.Files.Select(f => ToLessonPartFileResponse(courseId, chapterId, lessonId, part.Id, f))] : null,
+        part.PartType == LessonPartType.Cards ? [.. part.Cards.OrderBy(c => c.SortOrder).Select(ToLessonCardResponse)] : null);
+
+    private static LessonCardResponse ToLessonCardResponse(LessonCardDto card) => new(
+        card.Id, card.Title, card.Description, card.SortOrder);
 
     private static LessonPartFileResponse ToLessonPartFileResponse(int courseId, int chapterId, int lessonId, int partId, LessonPartFileDto file) => new(
         file.Id,

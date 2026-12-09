@@ -168,6 +168,32 @@ public class CourseExportServiceTests
     }
 
     [Fact]
+    public async Task ExportEnrollmentPdfAsync_KeepsCardGridAndSkipsVideo()
+    {
+        SetupEnrollment(Enrollment(Chapter("Ch", 1, Lesson("L", 1,
+            new LessonPartDto
+            {
+                PartType = LessonPartType.Cards,
+                SortOrder = 1,
+                Cards =
+                [
+                    new LessonCardDto { Title = "Focus", Description = "One thing", SortOrder = 2 },
+                    new LessonCardDto { Title = "Flow", Description = "No waiting", SortOrder = 1 },
+                ],
+            },
+            new LessonPartDto { PartType = LessonPartType.Video, SortOrder = 2, StorageObjectKey = "video/1", StorageObjectContentType = "video/mp4" }))));
+        var service = CreateService();
+
+        await service.ExportEnrollmentPdfAsync(EnrollmentId, StudentId, false, "en", TestContext.Current.CancellationToken);
+
+        var blocks = _rendered!.Chapters[0].Lessons[0].Blocks;
+        var grid = Assert.IsType<CardGridBlock>(Assert.Single(blocks));
+        Assert.Equal(["Flow", "Focus"], grid.Cards.Select(c => c.Title));
+        Assert.Equal(["No waiting", "One thing"], grid.Cards.Select(c => c.Description));
+        _storage.VerifyNoOtherCalls();
+    }
+
+    [Fact]
     public async Task ExportEnrollmentPdfAsync_LessonWithoutParts_UsesLegacyContent()
     {
         // Arrange

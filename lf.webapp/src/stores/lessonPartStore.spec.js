@@ -165,8 +165,49 @@ describe('useLessonPartStore', () => {
     });
   });
 
+  it('maps a card grid to title and description only', async () => {
+    const store = useLessonPartStore();
+    await store.ensureLoaded(lessonId, '', []);
+
+    const part = store.addPart(lessonId, 'cards');
+    store.updateCards(lessonId, part.id, [
+      { id: 'c1', title: 'Focus', description: 'One thing' },
+      { id: 'c2', title: 'Flow', description: 'No waiting' },
+    ]);
+
+    await store.commit(10, 20, lessonId);
+
+    const payload = replaceLessonParts.mock.calls.at(-1)[3];
+    expect(payload).toEqual([
+      expect.objectContaining({
+        partType: 'cards',
+        html: null,
+        storageObjectId: null,
+        cards: [
+          { title: 'Focus', description: 'One thing' },
+          { title: 'Flow', description: 'No waiting' },
+        ],
+      }),
+    ]);
+  });
+
+  it('keeps an incomplete card grid from being treated as ready to save', () => {
+    const store = useLessonPartStore();
+    const part = store.addPart(lessonId, 'cards');
+    store.updateCards(lessonId, part.id, [{ id: 'c1', title: 'Focus', description: '  ' }]);
+
+    expect(store.revealCardErrors(lessonId)).toBe(false);
+    expect(store.cardErrorsRevealed).toBe(true);
+
+    store.updateCards(lessonId, part.id, [{ id: 'c1', title: 'Focus', description: 'One thing' }]);
+
+    expect(store.revealCardErrors(lessonId)).toBe(true);
+    expect(store.cardErrorsRevealed).toBe(false);
+  });
+
   it('exposes the supported part types and default threshold', () => {
     expect(PART_TYPES).toContain('quiz');
+    expect(PART_TYPES).toContain('cards');
     expect(DEFAULT_QUIZ_PASS_THRESHOLD).toBe(60);
   });
 

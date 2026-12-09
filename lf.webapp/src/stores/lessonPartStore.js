@@ -8,9 +8,15 @@ import {
   fetchLessonPartFileObjectUrl,
 } from '@/services/lessonPartService';
 
-export const PART_TYPES = ['text', 'image', 'video', 'audio', 'quiz', 'files'];
+export const PART_TYPES = ['text', 'image', 'video', 'audio', 'quiz', 'files', 'cards'];
 
 export const DEFAULT_QUIZ_PASS_THRESHOLD = 60;
+
+export const MAX_CARDS_PER_PART = 24;
+
+export function createBlankCard() {
+  return { id: crypto.randomUUID(), title: '', description: '' };
+}
 
 export function createBlankQuizOption() {
   return { id: crypto.randomUUID(), text: '', isCorrect: false };
@@ -56,6 +62,7 @@ function createPart(type, extras = {}) {
     quizQuestions: [],
     quizPassThreshold: DEFAULT_QUIZ_PASS_THRESHOLD,
     files: [],
+    cards: [],
     ...extras,
   };
 }
@@ -136,6 +143,15 @@ function serializePart(part) {
     };
   }
 
+  if (part.type === 'cards') {
+    return {
+      id: part.id,
+      type: part.type,
+      sortOrder: part.sortOrder,
+      cards: (part.cards ?? []).map((card) => ({ title: card.title ?? '', description: card.description ?? '' })),
+    };
+  }
+
   return {
     id: part.id,
     type: part.type,
@@ -183,6 +199,15 @@ function toApiPart(part) {
     };
   }
 
+  if (part.type === 'cards') {
+    return {
+      partType: 'cards',
+      html: null,
+      storageObjectId: null,
+      cards: (part.cards ?? []).map((card) => ({ title: card.title ?? '', description: card.description ?? '' })),
+    };
+  }
+
   return {
     partType: part.type,
     html: part.type === 'text' ? (part.html ?? '') : null,
@@ -206,6 +231,7 @@ export function isAcceptedFile(type, file) {
 
 export const useLessonPartStore = defineStore('lessonParts', () => {
   const partsByLessonId = ref({});
+  const cardErrorsRevealed = ref(false);
   const savedByLessonId = ref({});
   const revision = ref(0);
 
@@ -248,6 +274,7 @@ export const useLessonPartStore = defineStore('lessonParts', () => {
       ...savedByLessonId.value,
       [key]: cloneParts(partsByLessonId.value[key] ?? []),
     };
+    cardErrorsRevealed.value = false;
     bump();
   }
 
@@ -264,9 +291,21 @@ export const useLessonPartStore = defineStore('lessonParts', () => {
     return partsFor(lessonId).some((part) => part.uploading || (part.files ?? []).some((f) => f.uploading));
   }
 
+  function revealCardErrors(lessonId) {
+    const complete = partsFor(lessonId)
+      .filter((part) => part.type === 'cards')
+      .every((part) => (part.cards ?? []).every(
+        (card) => String(card.title ?? '').trim() && String(card.description ?? '').trim(),
+      ));
+    cardErrorsRevealed.value = !complete;
+    return complete;
+  }
+
   async function ensureLoaded(lessonId, apiContent = '', apiParts = [], mediaContext = {}) {
     const key = lessonKey(lessonId);
     if (partsByLessonId.value[key]) return;
+
+    cardErrorsRevealed.value = false;
 
     let seeded;
     if (Array.isArray(apiParts) && apiParts.length > 0) {
@@ -290,6 +329,13 @@ export const useLessonPartStore = defineStore('lessonParts', () => {
         })) : [],
         quizPassThreshold: p.quizPassThresholdPercent ?? DEFAULT_QUIZ_PASS_THRESHOLD,
         files: seedFiles(p),
+        cards: Array.isArray(p.cards)
+          ? p.cards.map((card) => ({
+            id: card.id ?? crypto.randomUUID(),
+            title: card.title ?? '',
+            description: card.description ?? '',
+          }))
+          : [],
       }));
     } else {
       const html = typeof apiContent === 'string' ? apiContent.trim() : '';
@@ -338,7 +384,11 @@ export const useLessonPartStore = defineStore('lessonParts', () => {
   function addPart(lessonId, type, index) {
     if (!PART_TYPES.includes(type)) return null;
     const current = [...partsFor(lessonId)];
-    const extras = type === 'quiz' ? { quizQuestions: [createBlankQuizQuestion()] } : {};
+    const extras = type === 'quiz'
+      ? { quizQuestions: [createBlankQuizQuestion()] }
+      : type === 'cards'
+        ? { cards: [createBlankCard()] }
+        : {};
     const part = createPart(type, extras);
     const insertAt = index == null ? current.length : Math.max(0, Math.min(index, current.length));
     current.splice(insertAt, 0, part);
@@ -385,6 +435,17 @@ export const useLessonPartStore = defineStore('lessonParts', () => {
       partsFor(lessonId).map((part) => (
         part.id === partId && part.type === 'quiz'
           ? { ...part, quizQuestions, quizPassThreshold }
+          : part
+      )),
+    );
+  }
+
+  function updateCards(lessonId, partId, cards) {
+    setParts(
+      lessonId,
+      partsFor(lessonId).map((part) => (
+        part.id === partId && part.type === 'cards'
+          ? { ...part, cards }
           : part
       )),
     );
@@ -544,6 +605,7 @@ export const useLessonPartStore = defineStore('lessonParts', () => {
   }
 
   function discard(lessonId) {
+    cardErrorsRevealed.value = false;
     const key = lessonKey(lessonId);
     const previous = partsByLessonId.value[key] ?? [];
     const restored = cloneParts(savedByLessonId.value[key] ?? []);
@@ -566,6 +628,8 @@ export const useLessonPartStore = defineStore('lessonParts', () => {
     partsFor,
     isDirty,
     hasPendingUploads,
+    cardErrorsRevealed,
+    revealCardErrors,
     ensureLoaded,
     addPart,
     removePart,
@@ -573,6 +637,7 @@ export const useLessonPartStore = defineStore('lessonParts', () => {
     reorderParts,
     updateText,
     updateQuiz,
+    updateCards,
     setMediaFile,
     addFilesToPart,
     addImagesToPart,
