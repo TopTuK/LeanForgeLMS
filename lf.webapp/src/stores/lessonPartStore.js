@@ -258,6 +258,7 @@ export const useLessonPartStore = defineStore('lessonParts', () => {
   const partsByLessonId = ref({});
   const cardErrorsRevealed = ref(false);
   const tabErrorsRevealed = ref(false);
+  const tabSaveAttempt = ref(0);
   const savedByLessonId = ref({});
   const revision = ref(0);
 
@@ -335,6 +336,7 @@ export const useLessonPartStore = defineStore('lessonParts', () => {
         (tab) => String(tab.title ?? '').trim() && String(tab.text ?? '').trim(),
       ));
     tabErrorsRevealed.value = !complete;
+    if (!complete) tabSaveAttempt.value += 1;
     return complete;
   }
 
@@ -689,6 +691,7 @@ export const useLessonPartStore = defineStore('lessonParts', () => {
     hasPendingUploads,
     cardErrorsRevealed,
     tabErrorsRevealed,
+    tabSaveAttempt,
     revealCardErrors,
     revealTabErrors,
     ensureLoaded,

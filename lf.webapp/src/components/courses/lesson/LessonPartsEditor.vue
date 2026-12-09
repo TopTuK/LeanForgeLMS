@@ -204,6 +204,7 @@ onBeforeUnmount(() => {
                 :tabs="part.tabs"
                 :disabled="disabled"
                 :show-errors="partStore.tabErrorsRevealed"
+                :save-attempt="partStore.tabSaveAttempt"
                 @update:tabs="partStore.updateTabs(lessonId, part.id, $event)"
               />
               <LessonMediaPart

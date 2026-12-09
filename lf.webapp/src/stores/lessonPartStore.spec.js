@@ -243,6 +243,7 @@ describe('useLessonPartStore', () => {
 
     expect(store.revealTabErrors(lessonId)).toBe(false);
     expect(store.tabErrorsRevealed).toBe(true);
+    expect(store.tabSaveAttempt).toBe(1);
 
     store.updateTabs(lessonId, part.id, [
       { id: 't1', title: 'Overview', text: 'Hello' },
@@ -251,6 +252,15 @@ describe('useLessonPartStore', () => {
 
     expect(store.revealTabErrors(lessonId)).toBe(true);
     expect(store.tabErrorsRevealed).toBe(false);
+    expect(store.tabSaveAttempt).toBe(1);
+
+    store.updateTabs(lessonId, part.id, [
+      { id: 't1', title: 'Overview', text: '  ' },
+      { id: 't2', title: 'Details', text: 'More' },
+    ]);
+
+    expect(store.revealTabErrors(lessonId)).toBe(false);
+    expect(store.tabSaveAttempt).toBe(2);
   });
 
   it('exposes the supported part types and default threshold', () => {

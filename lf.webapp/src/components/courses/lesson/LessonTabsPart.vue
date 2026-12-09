@@ -8,6 +8,7 @@ const props = defineProps({
   tabs: { type: Array, required: true },
   disabled: { type: Boolean, default: false },
   showErrors: { type: Boolean, default: false },
+  saveAttempt: { type: Number, default: 0 },
 });
 
 const emit = defineEmits(['update:tabs']);
@@ -31,13 +32,18 @@ watch(
   },
 );
 
+function firstInvalidTab() {
+  return props.tabs.find((tab) => !String(tab.title ?? '').trim() || !String(tab.text ?? '').trim());
+}
+
 watch(
-  () => props.showErrors,
-  (show) => {
-    if (!show) return;
-    const invalid = props.tabs.find((tab) => !String(tab.title ?? '').trim() || !String(tab.text ?? '').trim());
+  () => props.saveAttempt,
+  () => {
+    if (!props.showErrors) return;
+    const invalid = firstInvalidTab();
     if (invalid) selectedId.value = invalid.id;
   },
+  { immediate: true },
 );
 
 function replace(next) {

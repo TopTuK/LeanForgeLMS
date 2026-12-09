@@ -14,6 +14,7 @@ describe('LessonTabs', () => {
     const { getByRole } = renderComponent(LessonTabs, { props: { tabs } });
 
     expect(getByRole('tabpanel')).toHaveTextContent('The first panel');
+    expect(getByRole('tabpanel')).toHaveAttribute('tabindex', '0');
 
     await user.click(getByRole('tab', { name: 'Details' }));
 

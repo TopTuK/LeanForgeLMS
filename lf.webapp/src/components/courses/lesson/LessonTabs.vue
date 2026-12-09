@@ -88,6 +88,7 @@ function onKeydown(event) {
       :id="`lesson-tabpanel-${selected.id}`"
       class="lesson-tabs__panel"
       role="tabpanel"
+      tabindex="0"
       :aria-labelledby="`lesson-tab-${selected.id}`"
     >
       <p class="lesson-tabs__text">
