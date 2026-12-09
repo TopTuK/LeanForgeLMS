@@ -17,6 +17,8 @@ public sealed record LessonPartFileResponse(int Id, string FileName, int Storage
 
 public sealed record LessonCardResponse(int Id, string Title, string Description, int SortOrder);
 
+public sealed record LessonTabResponse(int Id, string Title, string Text, int SortOrder);
+
 public sealed record LessonPartResponse(
     int Id,
     string PartType,
@@ -27,7 +29,8 @@ public sealed record LessonPartResponse(
     IReadOnlyList<QuizQuestionResponse>? QuizQuestions = null,
     int? QuizPassThresholdPercent = null,
     IReadOnlyList<LessonPartFileResponse>? Files = null,
-    IReadOnlyList<LessonCardResponse>? Cards = null);
+    IReadOnlyList<LessonCardResponse>? Cards = null,
+    IReadOnlyList<LessonTabResponse>? Tabs = null);
 
 public sealed record LessonResponse(int Id, string Title, string Content, bool IncludeInPreview, int SortOrder, IReadOnlyList<LessonPartResponse> Parts);
 
@@ -271,6 +274,8 @@ public sealed record LessonPartFileRequest(string FileName, int StorageObjectId)
 
 public sealed record LessonCardRequest(string Title, string Description);
 
+public sealed record LessonTabRequest(string Title, string Text);
+
 public sealed record LessonPartRequest(
     string PartType,
     string? Html,
@@ -278,7 +283,8 @@ public sealed record LessonPartRequest(
     IReadOnlyList<QuizQuestionRequest>? QuizQuestions = null,
     int? QuizPassThresholdPercent = null,
     IReadOnlyList<LessonPartFileRequest>? Files = null,
-    IReadOnlyList<LessonCardRequest>? Cards = null);
+    IReadOnlyList<LessonCardRequest>? Cards = null,
+    IReadOnlyList<LessonTabRequest>? Tabs = null);
 
 public sealed record ReplaceLessonPartsRequest(IReadOnlyList<LessonPartRequest> Parts);
 
@@ -289,7 +295,7 @@ public sealed class ReplaceLessonPartsRequestValidator : AbstractValidator<Repla
         RuleForEach(x => x.Parts).ChildRules(part =>
         {
             part.RuleFor(p => p.PartType).Must(t => Enum.TryParse<LessonPartType>(t, ignoreCase: true, out _))
-                .WithMessage("Part type must be one of Text, Image, Video, Audio, Quiz, Files, Cards.");
+                .WithMessage("Part type must be one of Text, Image, Video, Audio, Quiz, Files, Cards, Tabs.");
 
             part.RuleFor(p => p.Html).NotEmpty()
                 .When(p => IsPartType(p.PartType, LessonPartType.Text))
@@ -344,6 +350,21 @@ public sealed class ReplaceLessonPartsRequestValidator : AbstractValidator<Repla
                 card.RuleFor(c => c.Description).NotEmpty().MaximumLength(LessonCard.MaxDescriptionLength)
                     .WithMessage($"Card description is required and cannot exceed {LessonCard.MaxDescriptionLength} characters.");
             }).When(p => IsPartType(p.PartType, LessonPartType.Cards) && p.Cards is not null && p.Cards.All(c => c is not null));
+
+            part.RuleFor(p => p.Tabs).Must(t => t is { Count: >= LessonPart.MinTabsPerPart and <= LessonPart.MaxTabsPerPart })
+                .When(p => IsPartType(p.PartType, LessonPartType.Tabs))
+                .WithMessage($"Tab parts require between {LessonPart.MinTabsPerPart} and {LessonPart.MaxTabsPerPart} tabs.");
+
+            part.RuleForEach(p => p.Tabs).NotNull();
+
+            part.RuleForEach(p => p.Tabs).ChildRules(tab =>
+            {
+                tab.RuleFor(t => t.Title).NotEmpty().MaximumLength(LessonTab.MaxTitleLength)
+                    .WithMessage($"Tab title is required and cannot exceed {LessonTab.MaxTitleLength} characters.");
+
+                tab.RuleFor(t => t.Text).NotEmpty().MaximumLength(LessonTab.MaxTextLength)
+                    .WithMessage($"Tab text is required and cannot exceed {LessonTab.MaxTextLength} characters.");
+            }).When(p => IsPartType(p.PartType, LessonPartType.Tabs) && p.Tabs is not null && p.Tabs.All(t => t is not null));
         });
     }
 

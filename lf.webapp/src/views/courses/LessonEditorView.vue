@@ -137,6 +137,10 @@ async function persist() {
     errorMessage.value = t('courses.lessonEditor.parts.cards.incomplete');
     return false;
   }
+  if (partStore.isDirty(lessonId.value) && !partStore.revealTabErrors(lessonId.value)) {
+    errorMessage.value = t('courses.lessonEditor.parts.tabs.incomplete');
+    return false;
+  }
 
   const generation = ++saveGeneration;
   const metaDirty = title.value !== savedTitle.value

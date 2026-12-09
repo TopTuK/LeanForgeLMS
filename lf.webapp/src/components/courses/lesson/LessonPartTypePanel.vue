@@ -1,5 +1,5 @@
 <script setup>
-import { Type, Image, Film, Headphones, ListChecks, Paperclip, LayoutGrid } from 'lucide-vue-next';
+import { Type, Image, Film, Headphones, ListChecks, Paperclip, LayoutGrid, PanelsTopLeft } from 'lucide-vue-next';
 import { useI18n } from 'vue-i18n';
 
 const props = defineProps({
@@ -53,6 +53,12 @@ const types = [
     labelKey: 'courses.lessonEditor.parts.type_cards',
     descKey: 'courses.lessonEditor.parts.desc_cards',
     icon: LayoutGrid,
+  },
+  {
+    type: 'tabs',
+    labelKey: 'courses.lessonEditor.parts.type_tabs',
+    descKey: 'courses.lessonEditor.parts.desc_tabs',
+    icon: PanelsTopLeft,
   },
 ];
 

@@ -314,6 +314,11 @@ public class RpcCourseService(
                 Title = c.Title,
                 Description = c.Description,
             })],
+            Tabs = p.Tabs.Count == 0 ? null : [.. p.Tabs.Select(t => new LessonTabInputDto
+            {
+                Title = t.Title,
+                Text = t.Text,
+            })],
         }).ToList();
 
         var course = await GuardedAsync(() =>
@@ -717,6 +722,9 @@ public class RpcCourseService(
 
         reply.Cards.Clear();
         reply.Cards.AddRange(dto.Cards.Select(c => c.Adapt<LessonCardReply>()));
+
+        reply.Tabs.Clear();
+        reply.Tabs.AddRange(dto.Tabs.Select(t => t.Adapt<LessonTabReply>()));
 
         return reply;
     }

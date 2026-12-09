@@ -194,6 +194,30 @@ public class CourseExportServiceTests
     }
 
     [Fact]
+    public async Task ExportEnrollmentPdfAsync_KeepsTabsInSortOrder()
+    {
+        SetupEnrollment(Enrollment(Chapter("Ch", 1, Lesson("L", 1,
+            new LessonPartDto
+            {
+                PartType = LessonPartType.Tabs,
+                SortOrder = 1,
+                Tabs =
+                [
+                    new LessonTabDto { Title = "Details", Text = "The rest", SortOrder = 2 },
+                    new LessonTabDto { Title = "Overview", Text = "One thing", SortOrder = 1 },
+                ],
+            }))));
+        var service = CreateService();
+
+        await service.ExportEnrollmentPdfAsync(EnrollmentId, StudentId, false, "en", TestContext.Current.CancellationToken);
+
+        var blocks = _rendered!.Chapters[0].Lessons[0].Blocks;
+        var list = Assert.IsType<TabListBlock>(Assert.Single(blocks));
+        Assert.Equal(["Overview", "Details"], list.Tabs.Select(t => t.Title));
+        Assert.Equal(["One thing", "The rest"], list.Tabs.Select(t => t.Text));
+    }
+
+    [Fact]
     public async Task ExportEnrollmentPdfAsync_LessonWithoutParts_UsesLegacyContent()
     {
         // Arrange

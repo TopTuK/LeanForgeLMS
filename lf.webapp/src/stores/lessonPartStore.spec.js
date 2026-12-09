@@ -205,9 +205,58 @@ describe('useLessonPartStore', () => {
     expect(store.cardErrorsRevealed).toBe(false);
   });
 
+  it('seeds two tabs and maps them to title and text only', async () => {
+    const store = useLessonPartStore();
+    await store.ensureLoaded(lessonId, '', []);
+
+    const part = store.addPart(lessonId, 'tabs');
+    expect(part.tabs).toHaveLength(2);
+
+    store.updateTabs(lessonId, part.id, [
+      { id: 't1', title: 'Overview', text: 'Hello' },
+      { id: 't2', title: 'Details', text: 'More' },
+    ]);
+
+    await store.commit(10, 20, lessonId);
+
+    const payload = replaceLessonParts.mock.calls.at(-1)[3];
+    expect(payload).toEqual([
+      expect.objectContaining({
+        partType: 'tabs',
+        html: null,
+        storageObjectId: null,
+        tabs: [
+          { title: 'Overview', text: 'Hello' },
+          { title: 'Details', text: 'More' },
+        ],
+      }),
+    ]);
+  });
+
+  it('keeps incomplete tabs from being treated as ready to save', () => {
+    const store = useLessonPartStore();
+    const part = store.addPart(lessonId, 'tabs');
+    store.updateTabs(lessonId, part.id, [
+      { id: 't1', title: 'Overview', text: '  ' },
+      { id: 't2', title: 'Details', text: 'More' },
+    ]);
+
+    expect(store.revealTabErrors(lessonId)).toBe(false);
+    expect(store.tabErrorsRevealed).toBe(true);
+
+    store.updateTabs(lessonId, part.id, [
+      { id: 't1', title: 'Overview', text: 'Hello' },
+      { id: 't2', title: 'Details', text: 'More' },
+    ]);
+
+    expect(store.revealTabErrors(lessonId)).toBe(true);
+    expect(store.tabErrorsRevealed).toBe(false);
+  });
+
   it('exposes the supported part types and default threshold', () => {
     expect(PART_TYPES).toContain('quiz');
     expect(PART_TYPES).toContain('cards');
+    expect(PART_TYPES).toContain('tabs');
     expect(DEFAULT_QUIZ_PASS_THRESHOLD).toBe(60);
   });
 

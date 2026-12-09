@@ -3,6 +3,7 @@ import { computed } from 'vue';
 import { useI18n } from 'vue-i18n';
 import LessonImageRow from './LessonImageRow.vue';
 import LessonCardGrid from './LessonCardGrid.vue';
+import LessonTabs from './LessonTabs.vue';
 
 const props = defineProps({
   title: { type: String, default: '' },
@@ -91,6 +92,11 @@ function rowImages(part) {
         <LessonCardGrid
           v-else-if="part.type === 'cards'"
           :cards="part.cards"
+        />
+
+        <LessonTabs
+          v-else-if="part.type === 'tabs'"
+          :tabs="part.tabs"
         />
 
         <LessonImageRow

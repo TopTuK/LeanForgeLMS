@@ -500,6 +500,15 @@ internal sealed class EnrollmentService(
                             Description = c.Description,
                             SortOrder = c.SortOrder,
                         })],
+                    Tabs = [.. p.Tabs
+                        .OrderBy(t => t.SortOrder)
+                        .Select(t => new LessonTabDto
+                        {
+                            Id = t.Id,
+                            Title = t.Title,
+                            Text = t.Text,
+                            SortOrder = t.SortOrder,
+                        })],
                 })]
             : [],
     };
@@ -548,6 +557,10 @@ internal sealed class EnrollmentService(
             .ThenInclude(ch => ch.Lessons)
             .ThenInclude(l => l.Parts)
             .ThenInclude(p => p.Cards)
+            .Include(c => c.Chapters)
+            .ThenInclude(ch => ch.Lessons)
+            .ThenInclude(l => l.Parts)
+            .ThenInclude(p => p.Tabs)
             .FirstOrDefaultAsync(c => c.Id == courseId);
 
     private static EnrollmentDetailDto ToDetailDto(DomainEnrollment enrollment, DomainCourse course, bool withholdContent = false) => new()
@@ -631,6 +644,15 @@ internal sealed class EnrollmentService(
                                         Title = c.Title,
                                         Description = c.Description,
                                         SortOrder = c.SortOrder,
+                                    })],
+                                Tabs = [.. p.Tabs
+                                    .OrderBy(t => t.SortOrder)
+                                    .Select(t => new LessonTabDto
+                                    {
+                                        Id = t.Id,
+                                        Title = t.Title,
+                                        Text = t.Text,
+                                        SortOrder = t.SortOrder,
                                     })],
                             })],
                     })],

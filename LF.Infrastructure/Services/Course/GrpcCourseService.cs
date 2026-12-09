@@ -493,6 +493,10 @@ internal sealed class GrpcCourseService(ILogger<GrpcCourseService> logger,
         if (dto.Cards is not null)
             input.Cards.AddRange(dto.Cards.Select(c => c.Adapt<LessonCardInput>()));
 
+        input.Tabs.Clear();
+        if (dto.Tabs is not null)
+            input.Tabs.AddRange(dto.Tabs.Select(t => t.Adapt<LessonTabInput>()));
+
         return input;
     }
 

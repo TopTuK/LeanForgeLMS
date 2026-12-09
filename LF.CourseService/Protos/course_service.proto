@@ -117,6 +117,7 @@ enum LessonPartType {
   LESSON_PART_TYPE_QUIZ = 4;
   LESSON_PART_TYPE_FILES = 5;
   LESSON_PART_TYPE_CARDS = 6;
+  LESSON_PART_TYPE_TABS = 7;
 }
 
 enum QuestionType {
@@ -283,6 +284,7 @@ message LessonPartReply {
   google.protobuf.Int32Value quiz_pass_threshold_percent = 9;
   repeated LessonPartFileReply files = 10;
   repeated LessonCardReply cards = 11;
+  repeated LessonTabReply tabs = 12;
 }
 
 message LessonPartInput {
@@ -293,6 +295,7 @@ message LessonPartInput {
   google.protobuf.Int32Value quiz_pass_threshold_percent = 5;
   repeated LessonPartFileInput files = 6;
   repeated LessonCardInput cards = 11;
+  repeated LessonTabInput tabs = 12;
 }
 
 message LessonPartFileReply {
@@ -319,6 +322,18 @@ message LessonCardReply {
   int32 id = 1;
   string title = 2;
   string description = 3;
+  int32 sort_order = 4;
+}
+
+message LessonTabInput {
+  string title = 1;
+  string text = 2;
+}
+
+message LessonTabReply {
+  int32 id = 1;
+  string title = 2;
+  string text = 3;
   int32 sort_order = 4;
 }
 

@@ -123,6 +123,15 @@ internal sealed class CourseExportService(
                             .Select(c => new CardBlock(c.Title, c.Description))]));
                     }
                     break;
+
+                case LessonPartType.Tabs:
+                    if (part.Tabs.Count > 0)
+                    {
+                        blocks.Add(new TabListBlock([.. part.Tabs
+                            .OrderBy(t => t.SortOrder)
+                            .Select(t => new TabBlock(t.Title, t.Text))]));
+                    }
+                    break;
             }
         }
 

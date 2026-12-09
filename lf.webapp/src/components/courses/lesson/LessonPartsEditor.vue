@@ -13,6 +13,7 @@ import LessonImagesPart from './LessonImagesPart.vue';
 import LessonQuizPart from './LessonQuizPart.vue';
 import LessonFilesPart from './LessonFilesPart.vue';
 import LessonCardGridPart from './LessonCardGridPart.vue';
+import LessonTabsPart from './LessonTabsPart.vue';
 
 const props = defineProps({
   lessonId: { type: Number, required: true },
@@ -197,6 +198,13 @@ onBeforeUnmount(() => {
                 :disabled="disabled"
                 :show-errors="partStore.cardErrorsRevealed"
                 @update:cards="partStore.updateCards(lessonId, part.id, $event)"
+              />
+              <LessonTabsPart
+                v-else-if="part.type === 'tabs'"
+                :tabs="part.tabs"
+                :disabled="disabled"
+                :show-errors="partStore.tabErrorsRevealed"
+                @update:tabs="partStore.updateTabs(lessonId, part.id, $event)"
               />
               <LessonMediaPart
                 v-else

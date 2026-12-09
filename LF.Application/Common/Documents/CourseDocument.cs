@@ -45,6 +45,10 @@ public sealed record CardBlock(string Title, string Description);
 
 public sealed record CardGridBlock(IReadOnlyList<CardBlock> Cards) : DocumentBlock;
 
+public sealed record TabBlock(string Title, string Text);
+
+public sealed record TabListBlock(IReadOnlyList<TabBlock> Tabs) : DocumentBlock;
+
 public sealed record TextRun(
     string Text,
     bool Bold = false,

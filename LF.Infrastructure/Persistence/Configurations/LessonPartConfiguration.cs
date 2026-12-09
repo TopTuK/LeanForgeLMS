@@ -43,5 +43,12 @@ internal sealed class LessonPartConfiguration : IEntityTypeConfiguration<LessonP
             .OnDelete(DeleteBehavior.Cascade);
 
         builder.Navigation(p => p.Cards).UsePropertyAccessMode(PropertyAccessMode.Field);
+
+        builder.HasMany(p => p.Tabs)
+            .WithOne()
+            .HasForeignKey(t => t.LessonPartId)
+            .OnDelete(DeleteBehavior.Cascade);
+
+        builder.Navigation(p => p.Tabs).UsePropertyAccessMode(PropertyAccessMode.Field);
     }
 }

@@ -645,6 +645,7 @@
                 "type_quiz": "Quiz",
                 "type_files": "Files",
                 "type_cards": "Cards",
+                "type_tabs": "Tabs",
                 "desc_text": "Write and format lesson content",
                 "desc_image": "Upload one or more pictures shown in a row",
                 "desc_video": "Upload a video clip",
@@ -652,6 +653,7 @@
                 "desc_quiz": "Add questions and a pass score",
                 "desc_files": "Attach one or more downloadable files",
                 "desc_cards": "Add a grid of titled cards, up to three per row",
+                "desc_tabs": "Add a tab control. Each tab has a title and text, and a new block starts with two tabs",
                 "delete": "Remove block",
                 "move_up": "Move up",
                 "move_down": "Move down",
@@ -701,6 +703,21 @@
                     "remove": "Remove card",
                     "move_earlier": "Move earlier",
                     "move_later": "Move later"
+                },
+                "tabs": {
+                    "title": "Title",
+                    "text": "Text",
+                    "title_placeholder": "Tab title",
+                    "text_placeholder": "Tab text",
+                    "add": "Add tab",
+                    "title_required": "Enter a title.",
+                    "text_required": "Enter the text.",
+                    "incomplete": "Each tab needs a title and text.",
+                    "remove": "Remove tab",
+                    "move_earlier": "Move earlier",
+                    "move_later": "Move later",
+                    "untitled": "Tab {number}",
+                    "list_label": "Tabs"
                 }
             }
         },

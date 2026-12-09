@@ -10,4 +10,5 @@ public sealed record LessonPartInput(
     IReadOnlyList<QuizQuestionInput>? QuizQuestions = null,
     int? QuizPassThresholdPercent = null,
     IReadOnlyList<LessonPartFileInput>? Files = null,
-    IReadOnlyList<LessonCardInput>? Cards = null);
+    IReadOnlyList<LessonCardInput>? Cards = null,
+    IReadOnlyList<LessonTabInput>? Tabs = null);

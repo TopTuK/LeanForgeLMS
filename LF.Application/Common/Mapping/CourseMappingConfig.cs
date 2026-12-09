@@ -17,6 +17,8 @@ internal sealed class CourseMappingConfig : IRegister
 
         config.NewConfig<LessonCard, LessonCardDto>();
 
+        config.NewConfig<LessonTab, LessonTabDto>();
+
         config.NewConfig<LessonPartFile, LessonPartFileDto>()
             .Map(dest => dest.StorageObjectKey, src => src.StorageObject.ObjectKey)
             .Map(dest => dest.StorageObjectContentType, src => src.StorageObject.ContentType)
@@ -27,7 +29,8 @@ internal sealed class CourseMappingConfig : IRegister
             .Map(dest => dest.StorageObjectContentType, src => src.StorageObject != null ? src.StorageObject.ContentType : null)
             .Map(dest => dest.QuizQuestions, src => src.QuizQuestions.OrderBy(q => q.SortOrder))
             .Map(dest => dest.Files, src => src.Files.OrderBy(f => f.SortOrder))
-            .Map(dest => dest.Cards, src => src.Cards.OrderBy(c => c.SortOrder));
+            .Map(dest => dest.Cards, src => src.Cards.OrderBy(c => c.SortOrder))
+            .Map(dest => dest.Tabs, src => src.Tabs.OrderBy(t => t.SortOrder));
 
         config.NewConfig<Lesson, LessonDto>()
             .Map(dest => dest.Parts, src => src.Parts.OrderBy(p => p.SortOrder));
