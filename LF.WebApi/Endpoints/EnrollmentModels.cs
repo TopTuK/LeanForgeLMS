@@ -68,7 +68,9 @@ public sealed record EnrollmentDetailResponse(
     IReadOnlyList<EnrollmentChapterResponse> Chapters,
     string Status,
     decimal PricePaid,
-    bool IsCourseUnavailable);
+    bool IsCourseUnavailable,
+    bool IsScormCourse,
+    string? ScormLaunchUrl);
 
 public sealed record QuizAnswerRequest(int QuestionId, IReadOnlyList<int> SelectedOptionIds);
 
@@ -121,4 +123,6 @@ public sealed record CoursePreviewResponse(
     string PricingType,
     decimal? Price,
     string? EnrollmentStatus,
-    string EnrollmentMode);
+    string EnrollmentMode,
+    bool IsScormCourse,
+    string? ScormLaunchUrl);

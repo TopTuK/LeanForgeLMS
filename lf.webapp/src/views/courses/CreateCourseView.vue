@@ -170,11 +170,20 @@ async function handleImport() {
   importing.value = true;
   try {
     const course = await importCourse(scormFile.value, toPayload(details.value));
-    router.push({ name: 'CourseEdit', params: { id: course.id } });
+    routeAfterImport(course);
   } catch (err) {
-    errorMessage.value = err.response?.status === 400
-      ? t('courses.create.scorm_invalid')
-      : t('courses.create.scorm_error');
+    const status = err.response?.status;
+    const fieldErrors = err.response?.data?.errors;
+    if (status !== 400) {
+      errorMessage.value = t('courses.create.scorm_error');
+    } else if (fieldErrors?.file) {
+      errorMessage.value = t('courses.create.scorm_invalid');
+    } else {
+      // The course details were rejected (stale category, title too long, ...), not the package:
+      // send the author back to the form with the server's reason instead of blaming the file.
+      errorMessage.value = Object.values(fieldErrors ?? {})[0]?.[0] ?? t('courses.create.validation_error');
+      step.value = 'details';
+    }
   } finally {
     importing.value = false;
   }
@@ -235,7 +244,9 @@ async function handleImport() {
           />
         </div>
 
-        <div v-if="step === 'method'">
+        <!-- v-show, not v-if: the step is revisited after "Edit details" and must keep the selected
+             package (a recreated file input would show no file while scormFile still holds one). -->
+        <div v-show="step === 'method'">
           <button
             type="button"
             class="create-back"

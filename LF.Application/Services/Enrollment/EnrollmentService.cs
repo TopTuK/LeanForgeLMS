@@ -418,6 +418,10 @@ internal sealed class EnrollmentService(
             CoverColor = course.CoverColor,
             CoverImageKey = course.CoverImageStorageObject?.ObjectKey,
             CoverImageContentType = course.CoverImageStorageObject?.ContentType,
+            IsScormCourse = course.IsScormCourse,
+            ScormPackageObjectKey = course.ScormPackageObjectKey,
+            ScormLaunchPath = course.ScormLaunchPath,
+            ScormManifestTitle = course.ScormManifestTitle,
             IsEnrolled = enrollment is not null,
             EnrollmentId = enrollment?.Id,
             EnrollmentStatus = enrollment?.Status,
@@ -557,6 +561,10 @@ internal sealed class EnrollmentService(
         EnrolledAt = enrollment.EnrolledAt,
         CompletedAt = enrollment.CompletedAt,
         IsCourseUnavailable = withholdContent,
+        IsScormCourse = course.IsScormCourse,
+        ScormPackageObjectKey = course.ScormPackageObjectKey,
+        ScormLaunchPath = course.ScormLaunchPath,
+        ScormManifestTitle = course.ScormManifestTitle,
         Chapters = withholdContent ? [] : [.. course.Chapters
             .OrderBy(ch => ch.SortOrder)
             .Select(ch => new EnrollmentChapterDto

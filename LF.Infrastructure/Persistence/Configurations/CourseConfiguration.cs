@@ -22,6 +22,9 @@ internal sealed class CourseConfiguration : IEntityTypeConfiguration<Course>
         builder.Property(c => c.PricingType).IsRequired();
         builder.Property(c => c.Price).HasColumnType("numeric(12,2)");
         builder.Property(c => c.EnrollmentMode).IsRequired();
+        builder.Property(c => c.ScormPackageObjectKey).HasMaxLength(500);
+        builder.Property(c => c.ScormLaunchPath).HasMaxLength(500);
+        builder.Property(c => c.ScormManifestTitle).HasMaxLength(200);
 
         // Users live in a separate bounded context (LF.IdentityService); this is a plain scalar
         // reference by convention, not an EF navigation/FK, even though it's physically the same DB.

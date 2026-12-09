@@ -1,3 +1,5 @@
+using System.Net;
+using System.Text;
 using LF.AppDomain.Entities.Course;
 using LF.AppDomain.Entities.Storage;
 using LF.AppDomain.Models.Course.Enums;
@@ -6,6 +8,7 @@ using LF.Application.Common.Interfaces;
 using LF.Application.ModelDto.Course;
 using LF.Application.ModelDto.Enrollment;
 using LF.Application.Services.Notifications;
+using LF.Application.Services.Scorm;
 using Mapster;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Logging;
@@ -61,9 +64,12 @@ internal sealed class CourseService(
         if (category is null)
             throw new ArgumentException($"Category {dto.CategoryId} not found.", nameof(dto));
 
+        // The description is stored as rich HTML: a title used as the fallback is plain text, so it is
+        // encoded instead of persisted as markup (a title like "<img src=x onerror=...>" must not
+        // bring back what sanitization just removed).
         var description = _htmlSanitizer.Sanitize(dto.Description);
         if (string.IsNullOrWhiteSpace(description))
-            description = dto.Title;
+            description = WebUtility.HtmlEncode(dto.Title);
 
         var course = DomainCourse.Create(
             dto.Title,
@@ -78,6 +84,10 @@ internal sealed class CourseService(
 
         await ApplyCoverAsync(course, dto.CoverType, dto.CoverColor, dto.CoverImageStorageObjectId);
 
+        if (dto.ScormPackage is not null)
+            course.SetScormPackage(dto.ScormPackage.ObjectKey, dto.ScormPackage.LaunchPath, dto.ScormPackage.ManifestTitle);
+
+        long htmlBytes = 0;
         foreach (var chapterDto in dto.Chapters)
         {
             var chapter = course.AddChapter(chapterDto.Title);
@@ -86,7 +96,15 @@ internal sealed class CourseService(
                 var lesson = chapter.AddLesson(lessonDto.Title);
                 var html = _htmlSanitizer.Sanitize(lessonDto.Html);
                 if (!string.IsNullOrWhiteSpace(html))
+                {
+                    // Sanitizing can grow the markup (every link gains target and rel), so the budget is
+                    // checked on the output that travels back in the reply, and before anything is saved.
+                    htmlBytes += Encoding.UTF8.GetByteCount(html);
+                    if (htmlBytes > ScormPackageLimits.MaxImportedHtmlBytes)
+                        throw new InvalidScormPackageException("SCORM lesson HTML is too large.");
+
                     lesson.ReplaceParts([new LessonPartInput(LessonPartType.Text, html, null)]);
+                }
             }
         }
 

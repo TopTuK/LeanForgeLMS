@@ -344,7 +344,9 @@ public sealed class EnrollmentEndpoints : IEndpointGroup
         [.. dto.Chapters.Select(ch => ToChapterResponse(dto.Id, ch))],
         dto.Status.ToString(),
         dto.PricePaid,
-        dto.IsCourseUnavailable);
+        dto.IsCourseUnavailable,
+        dto.IsScormCourse,
+        dto.IsScormCourse ? $"/api/enrollments/{dto.Id}/scorm/files/{dto.ScormLaunchPath}" : null);
 
     private static EnrollmentChapterResponse ToChapterResponse(int enrollmentId, EnrollmentChapterDto chapter) => new(
         chapter.Id,
@@ -405,7 +407,9 @@ public sealed class EnrollmentEndpoints : IEndpointGroup
         dto.PricingType.ToString(),
         dto.Price,
         dto.EnrollmentStatus?.ToString(),
-        dto.EnrollmentMode.ToString());
+        dto.EnrollmentMode.ToString(),
+        dto.IsScormCourse,
+        dto.EnrollmentId is { } enrollmentId && dto.IsScormCourse ? $"/api/enrollments/{enrollmentId}/scorm/files/{dto.ScormLaunchPath}" : null);
 
     private static CoursePreviewChapterResponse ToCoursePreviewChapterResponse(int courseId, CoursePreviewChapterDto chapter) => new(
         chapter.Id,

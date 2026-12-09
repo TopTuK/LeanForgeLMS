@@ -42,6 +42,8 @@ public sealed record CourseDetailResponse(
     string? CoverColor,
     string? CoverImageUrl,
     bool IsPublished,
+    bool IsScormCourse,
+    string? ScormLaunchUrl,
     int CategoryId,
     string CategoryName,
     int CreatedByUserId,
@@ -127,18 +129,18 @@ public sealed class CreateCourseRequestValidator : AbstractValidator<CreateCours
             .WithMessage("Enrollment mode must be Open or Managed.");
 
         RuleFor(x => x.Price).NotNull().GreaterThan(0).LessThanOrEqualTo(MaxPrice)
-            .When(x => string.Equals(x.PricingType, nameof(CoursePricingType.Paid), StringComparison.OrdinalIgnoreCase))
+            .When(x => Enum.TryParse<CoursePricingType>(x.PricingType, ignoreCase: true, out var pricingType) && pricingType == CoursePricingType.Paid)
             .WithMessage("A paid course requires a price between 0 and 10000000 rubles.");
 
         RuleFor(x => x.CoverType).Must(t => Enum.TryParse<CourseCoverType>(t, out _))
             .WithMessage("Cover type must be one of None, Color, Image.");
 
         RuleFor(x => x.CoverColor).Must(c => Enum.TryParse<CourseCoverColor>(c, out _))
-            .When(x => string.Equals(x.CoverType, nameof(CourseCoverType.Color), StringComparison.OrdinalIgnoreCase))
+            .When(x => Enum.TryParse<CourseCoverType>(x.CoverType, out var coverType) && coverType == CourseCoverType.Color)
             .WithMessage("A valid cover color is required when cover type is Color.");
 
         RuleFor(x => x.CoverImageStorageObjectId).GreaterThan(0)
-            .When(x => string.Equals(x.CoverType, nameof(CourseCoverType.Image), StringComparison.OrdinalIgnoreCase))
+            .When(x => Enum.TryParse<CourseCoverType>(x.CoverType, out var coverType) && coverType == CourseCoverType.Image)
             .WithMessage("A cover image storage object id is required when cover type is Image.");
     }
 }
@@ -174,18 +176,18 @@ public sealed class UpdateCourseRequestValidator : AbstractValidator<UpdateCours
             .WithMessage("Enrollment mode must be Open or Managed.");
 
         RuleFor(x => x.Price).NotNull().GreaterThan(0).LessThanOrEqualTo(MaxPrice)
-            .When(x => string.Equals(x.PricingType, nameof(CoursePricingType.Paid), StringComparison.OrdinalIgnoreCase))
+            .When(x => Enum.TryParse<CoursePricingType>(x.PricingType, ignoreCase: true, out var pricingType) && pricingType == CoursePricingType.Paid)
             .WithMessage("A paid course requires a price between 0 and 10000000 rubles.");
 
         RuleFor(x => x.CoverType).Must(t => Enum.TryParse<CourseCoverType>(t, out _))
             .WithMessage("Cover type must be one of None, Color, Image.");
 
         RuleFor(x => x.CoverColor).Must(c => Enum.TryParse<CourseCoverColor>(c, out _))
-            .When(x => string.Equals(x.CoverType, nameof(CourseCoverType.Color), StringComparison.OrdinalIgnoreCase))
+            .When(x => Enum.TryParse<CourseCoverType>(x.CoverType, out var coverType) && coverType == CourseCoverType.Color)
             .WithMessage("A valid cover color is required when cover type is Color.");
 
         RuleFor(x => x.CoverImageStorageObjectId).GreaterThan(0)
-            .When(x => string.Equals(x.CoverType, nameof(CourseCoverType.Image), StringComparison.OrdinalIgnoreCase)
+            .When(x => Enum.TryParse<CourseCoverType>(x.CoverType, out var coverType) && coverType == CourseCoverType.Image
                 && x.CoverImageStorageObjectId is not null)
             .WithMessage("A cover image storage object id must be positive.");
     }

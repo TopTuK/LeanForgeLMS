@@ -84,6 +84,26 @@ public class CourseModelsValidatorTests
     }
 
     [Fact]
+    public void UpdateCourse_NumericColorCoverWithoutColor_Fails()
+    {
+        var result = new UpdateCourseRequestValidator().Validate(
+            ValidUpdateCourse() with { CoverType = "1", CoverColor = null });
+
+        Assert.False(result.IsValid);
+        Assert.Contains(result.Errors, e => e.PropertyName == nameof(UpdateCourseRequest.CoverColor));
+    }
+
+    [Fact]
+    public void UpdateCourse_NumericImageCoverWithNonPositiveId_Fails()
+    {
+        var result = new UpdateCourseRequestValidator().Validate(
+            ValidUpdateCourse() with { CoverType = "2", CoverImageStorageObjectId = 0 });
+
+        Assert.False(result.IsValid);
+        Assert.Contains(result.Errors, e => e.PropertyName == nameof(UpdateCourseRequest.CoverImageStorageObjectId));
+    }
+
+    [Fact]
     public void CreateCourse_PaidWithoutPrice_Fails()
     {
         var result = new CreateCourseRequestValidator().Validate(
@@ -204,10 +224,51 @@ public class CourseModelsValidatorTests
         Assert.False(result.IsValid);
     }
 
-    [Fact]
-    public void CreateCourse_ImageCoverWithNonPositiveStorageObjectId_Fails()
+    // The endpoints parse enum values with Enum.Parse, which also accepts numeric names such as "1",
+    // so the conditional rules have to look at the parsed value rather than compare the raw string.
+    [Theory]
+    [InlineData(nameof(CourseCoverType.Color))]
+    [InlineData("1")]
+    public void CreateCourse_ColorCoverWithoutColor_Fails(string coverType)
     {
-        var request = ValidCreateCourse() with { CoverType = nameof(CourseCoverType.Image), CoverImageStorageObjectId = 0 };
+        var result = new CreateCourseRequestValidator().Validate(
+            ValidCreateCourse() with { CoverType = coverType, CoverColor = null });
+
+        Assert.False(result.IsValid);
+        Assert.Contains(result.Errors, e => e.PropertyName == nameof(CreateCourseRequest.CoverColor));
+    }
+
+    [Theory]
+    [InlineData(nameof(CourseCoverType.Image))]
+    [InlineData("2")]
+    public void CreateCourse_ImageCoverWithoutStorageObjectId_PassesBecauseComparisonRulesSkipNulls(string coverType)
+    {
+        // Pre-existing behaviour, kept as documentation: GreaterThan(0) does not fail on a null id,
+        // so an Image cover without an id is accepted with or without a numeric cover type.
+        var result = new CreateCourseRequestValidator().Validate(
+            ValidCreateCourse() with { CoverType = coverType, CoverImageStorageObjectId = null });
+
+        Assert.True(result.IsValid);
+    }
+
+    [Theory]
+    [InlineData(nameof(CoursePricingType.Paid))]
+    [InlineData("2")]
+    public void CreateCourse_PaidPricingTypeWithoutPrice_Fails(string pricingType)
+    {
+        var result = new CreateCourseRequestValidator().Validate(
+            ValidCreateCourse() with { PricingType = pricingType, Price = null });
+
+        Assert.False(result.IsValid);
+        Assert.Contains(result.Errors, e => e.PropertyName == nameof(CreateCourseRequest.Price));
+    }
+
+    [Theory]
+    [InlineData(nameof(CourseCoverType.Image))]
+    [InlineData("2")]
+    public void CreateCourse_ImageCoverWithNonPositiveStorageObjectId_Fails(string coverType)
+    {
+        var request = ValidCreateCourse() with { CoverType = coverType, CoverImageStorageObjectId = 0 };
 
         var result = new CreateCourseRequestValidator().Validate(request);
 

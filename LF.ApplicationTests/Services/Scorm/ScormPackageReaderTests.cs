@@ -1,6 +1,7 @@
 using System.IO.Compression;
 using System.Text;
 using LF.Application.Common.Exceptions;
+using LF.Application.ModelDto.Scorm;
 using LF.Application.Services.Scorm;
 
 namespace LF.ApplicationTests.Services.Scorm;
@@ -244,6 +245,173 @@ public class ScormPackageReaderTests
         var ex = Assert.Throws<InvalidScormPackageException>(() => _reader.Read(package));
         Assert.Contains("too many files", ex.Message);
     }
+
+    [Fact]
+    public void Read_NestedItemWithResourceAndChildren_KeepsTheParentLesson()
+    {
+        var manifest = """
+            <?xml version="1.0"?>
+            <manifest identifier="M1" xmlns="http://www.adlnet.org/xsd/adlcp_v1p3">
+              <organizations default="ORG1">
+                <organization identifier="ORG1">
+                  <title>Nested</title>
+                  <item identifier="CH1">
+                    <title>Module</title>
+                    <item identifier="PARENT" identifierref="RES_PARENT">
+                      <title>Overview</title>
+                      <item identifier="L1" identifierref="RES_L1">
+                        <title>Details</title>
+                      </item>
+                    </item>
+                  </item>
+                </organization>
+              </organizations>
+              <resources>
+                <resource identifier="RES_PARENT" href="overview.html" />
+                <resource identifier="RES_L1" href="details.html" />
+              </resources>
+            </manifest>
+            """;
+
+        using var package = Zip(
+            ("imsmanifest.xml", manifest),
+            ("overview.html", "<body><p>Overview</p></body>"),
+            ("details.html", "<body><p>Details</p></body>"));
+
+        var lessons = Assert.Single(_reader.Read(package).Chapters).Lessons;
+
+        Assert.Equal(["Overview", "Details"], lessons.Select(l => l.Title).ToArray());
+        Assert.Equal("<p>Overview</p>", lessons[0].Html);
+        Assert.Equal("<p>Details</p>", lessons[1].Html);
+    }
+
+    [Fact]
+    public void Read_ItemBase_DoesNotApplyToTheResourceHref()
+    {
+        // An item's xml:base scopes the item subtree only; the resource href resolves against the
+        // manifest, resources and resource bases.
+        var manifest = SingleLessonManifest(
+            "identifierref=\"R1\" xml:base=\"navigation/\"",
+            "<resource identifier=\"R1\" href=\"lesson.html\" />",
+            resourcesAttributes: "xml:base=\"content/\"");
+
+        using var package = Zip(
+            ("imsmanifest.xml", manifest),
+            ("content/lesson.html", "<body><p>Found</p></body>"));
+
+        var lesson = Assert.Single(Assert.Single(_reader.Read(package).Chapters).Lessons);
+
+        Assert.Equal("<p>Found</p>", lesson.Html);
+    }
+
+    [Fact]
+    public void Read_BaseThatNamesAFile_ResolvesLikeAUri()
+    {
+        // XML Base follows RFC 3986: "lesson.html" against "content/base.html" is "content/lesson.html",
+        // not "content/base.html/lesson.html".
+        var manifest = SingleLessonManifest(
+            "identifierref=\"R1\"",
+            "<resource identifier=\"R1\" href=\"lesson.html\" />",
+            resourcesAttributes: "xml:base=\"content/base.html\"");
+
+        using var package = Zip(
+            ("imsmanifest.xml", manifest),
+            ("content/lesson.html", "<body><p>Sibling</p></body>"));
+
+        var lesson = Assert.Single(Assert.Single(_reader.Read(package).Chapters).Lessons);
+
+        Assert.Equal("<p>Sibling</p>", lesson.Html);
+    }
+
+    [Fact]
+    public void Read_EntryLookup_PrefersTheExactCaseMatch()
+    {
+        var manifest = SingleLessonManifest("identifierref=\"R1\"", "<resource identifier=\"R1\" href=\"Lesson.html\" />");
+
+        using var package = Zip(
+            ("imsmanifest.xml", manifest),
+            ("lesson.html", "lower"),
+            ("Lesson.html", "Mixed"));
+
+        var lesson = Assert.Single(Assert.Single(_reader.Read(package).Chapters).Lessons);
+
+        Assert.Equal("Mixed", lesson.Html);
+    }
+
+    [Fact]
+    public void Read_EntryLookup_FallsBackToASingleCaseInsensitiveMatch()
+    {
+        var manifest = SingleLessonManifest("identifierref=\"R1\"", "<resource identifier=\"R1\" href=\"lesson.html\" />");
+
+        using var package = Zip(
+            ("imsmanifest.xml", manifest),
+            ("LESSON.HTML", "Upper"));
+
+        var lesson = Assert.Single(Assert.Single(_reader.Read(package).Chapters).Lessons);
+
+        Assert.Equal("Upper", lesson.Html);
+    }
+
+    [Fact]
+    public void Read_EntryLookup_AmbiguousCaseInsensitiveMatches_YieldNoHtml()
+    {
+        var manifest = SingleLessonManifest("identifierref=\"R1\"", "<resource identifier=\"R1\" href=\"lesson.html\" />");
+
+        using var package = Zip(
+            ("imsmanifest.xml", manifest),
+            ("Lesson.html", "<body>Mixed</body>"),
+            ("LESSON.HTML", "<body>Upper</body>"));
+
+        var lesson = Assert.Single(Assert.Single(_reader.Read(package).Chapters).Lessons);
+
+        Assert.Null(lesson.Html);
+    }
+
+    [Fact]
+    public void Read_PackageRelativeImages_AreRemovedWhileHostedOnesAreKept()
+    {
+        var manifest = SingleLessonManifest("identifierref=\"R1\"", "<resource identifier=\"R1\" href=\"lesson.html\" />");
+
+        using var package = Zip(
+            ("imsmanifest.xml", manifest),
+            ("lesson.html", "<html><body><p>Intro</p><img src=\"images/diagram.png\" alt=\"Diagram\"><img src=\"/images/other.png\">"
+                + "<img src=\"data:image/png;base64,AAAA\"><img src=\"https://cdn.example.com/a.png\" alt=\"Hosted\">"
+                + "<img src=\"//cdn.example.com/b.png\"><p>After<img></p></body></html>"));
+
+        var lesson = Assert.Single(Assert.Single(_reader.Read(package).Chapters).Lessons);
+
+        Assert.Equal("<p>Intro</p><img src=\"https://cdn.example.com/a.png\" alt=\"Hosted\"><img src=\"//cdn.example.com/b.png\"><p>After</p>", lesson.Html);
+    }
+
+    [Fact]
+    public void Read_ScriptAndIframeLaunch_IsClassifiedAsLaunchPackage()
+    {
+        var manifest = SingleLessonManifest("identifierref=\"R1\"", "<resource identifier=\"R1\" href=\"index.html\" />");
+
+        using var package = Zip(
+            ("imsmanifest.xml", manifest),
+            ("index.html", "<html><body><iframe src=\"https://cdn.example.com/embed\"></iframe><script src=\"https://cdn.example.com/boot.js\"></script></body></html>"));
+
+        var outline = _reader.Read(package);
+
+        Assert.Equal(ScormPackageKind.Launch, outline.Kind);
+        Assert.Equal("index.html", outline.LaunchPath);
+        Assert.Equal("Lesson", outline.LaunchTitle);
+        Assert.Equal("<iframe src=\"https://cdn.example.com/embed\"></iframe><script src=\"https://cdn.example.com/boot.js\"></script>", Assert.Single(Assert.Single(outline.Chapters).Lessons).Html);
+    }
+
+    private static string SingleLessonManifest(string itemAttributes, string resources, string resourcesAttributes = "") => $$"""
+        <?xml version="1.0"?>
+        <manifest identifier="M1" xmlns="http://www.imsglobal.org/xsd/imscp_v1p1">
+          <organizations default="O">
+            <organization identifier="O">
+              <title>Course</title>
+              <item identifier="A" {{itemAttributes}}><title>Lesson</title></item>
+            </organization>
+          </organizations>
+          <resources {{resourcesAttributes}}>{{resources}}</resources>
+        </manifest>
+        """;
 
     private static MemoryStream Zip(params (string Name, string Content)[] files)
     {

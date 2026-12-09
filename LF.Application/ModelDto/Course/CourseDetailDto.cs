@@ -16,6 +16,10 @@ public sealed class CourseDetailDto
     public CoursePricingType PricingType { get; init; }
     public decimal? Price { get; init; }
     public CourseEnrollmentMode EnrollmentMode { get; init; }
+    public bool IsScormCourse { get; init; }
+    public string? ScormPackageObjectKey { get; init; }
+    public string? ScormLaunchPath { get; init; }
+    public string? ScormManifestTitle { get; init; }
     public int CategoryId { get; init; }
     public string CategoryName { get; init; } = null!;
     public int CreatedByUserId { get; init; }

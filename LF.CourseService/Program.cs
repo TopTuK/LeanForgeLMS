@@ -1,5 +1,6 @@
 using LF.Application;
 using LF.Application.Common.Options;
+using LF.Application.Services.Scorm;
 using LF.CourseService.Services;
 using LF.Infrastructure;
 using Mapster;
@@ -19,7 +20,7 @@ try
     // Add services to the container.
     builder.Services.AddGrpc(options =>
     {
-        options.MaxReceiveMessageSize = 16 * 1024 * 1024;
+        options.MaxReceiveMessageSize = ScormPackageLimits.GrpcMaxMessageBytes;
     });
     builder.Services.AddCourseApplication();
     builder.Services.AddInfrastructureDatabase(builder.Configuration);

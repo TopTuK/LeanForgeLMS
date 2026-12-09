@@ -10,6 +10,7 @@ using LF.Application.Services.Course;
 using LF.ApplicationTests.TestSupport;
 using Microsoft.EntityFrameworkCore;
 using LF.Application.Services.Notifications;
+using LF.Application.Services.Scorm;
 using Microsoft.Extensions.Logging.Abstractions;
 using MockQueryable.Moq;
 using Moq;
@@ -1356,6 +1357,57 @@ public class CourseServiceTests
 
         Assert.Equal("Safety", result.Description);
         Assert.Empty(Assert.Single(Assert.Single(result.Chapters).Lessons).Parts);
+    }
+
+    [Fact]
+    public async Task ImportCourseAsync_DescriptionSanitizedAway_StoresTheHtmlEncodedTitle()
+    {
+        var category = Category.Create("Backend");
+        EntityIdSetter.SetId(category, 4);
+        var sanitizer = new Mock<IHtmlSanitizer>();
+        sanitizer.Setup(s => s.Sanitize(It.IsAny<string?>())).Returns(string.Empty);
+        var service = CreateService([], [category], [], out _, sanitizer);
+        var dto = new ImportCourseDto
+        {
+            Title = "<img src=x onerror=alert(1)> & \"Safety\"",
+            ShortIntroduction = "Stay safe",
+            Description = "<script></script>",
+            CategoryId = category.Id,
+            Chapters = [new ImportChapterDto { Title = "Start", Lessons = [new ImportLessonDto { Title = "Welcome" }] }],
+        };
+
+        var result = await service.ImportCourseAsync(dto, createdByUserId: 1);
+
+        // The description is rich HTML, so a title used as the fallback is text, not markup.
+        Assert.Equal("&lt;img src=x onerror=alert(1)&gt; &amp; &quot;Safety&quot;", result.Description);
+    }
+
+    [Fact]
+    public async Task ImportCourseAsync_SanitizedHtmlOverReplyBudget_ThrowsBeforeSaving()
+    {
+        var category = Category.Create("Backend");
+        EntityIdSetter.SetId(category, 4);
+
+        // Sanitizing can grow markup (every link gains target and rel), so the budget is checked on
+        // its output: this lesson is a few bytes raw and over the budget once sanitized.
+        var oversized = new string('a', (int)ScormPackageLimits.MaxImportedHtmlBytes + 1);
+        var sanitizer = new Mock<IHtmlSanitizer>();
+        sanitizer.Setup(s => s.Sanitize(It.IsAny<string?>())).Returns((string? html) =>
+            html == "<p>Links</p>" ? oversized : html ?? string.Empty);
+        var service = CreateService([], [category], [], out var dbContextMock, sanitizer);
+        var dto = new ImportCourseDto
+        {
+            Title = "Safety",
+            ShortIntroduction = "Stay safe",
+            Description = "Description",
+            CategoryId = category.Id,
+            Chapters = [new ImportChapterDto { Title = "Start", Lessons = [new ImportLessonDto { Title = "Welcome", Html = "<p>Links</p>" }] }],
+        };
+
+        var ex = await Assert.ThrowsAsync<InvalidScormPackageException>(() => service.ImportCourseAsync(dto, createdByUserId: 1));
+
+        Assert.Contains("too large", ex.Message);
+        dbContextMock.Verify(c => c.SaveChangesAsync(It.IsAny<CancellationToken>()), Times.Never);
     }
 
     [Fact]

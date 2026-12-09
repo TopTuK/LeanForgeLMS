@@ -70,9 +70,9 @@ describe('CourseCard', () => {
     const { container } = renderComponent(CourseCard, {
       props: { ...base, status: 'available', coverType: 'Color', coverColor: 'Amber' },
     });
-    expect(container.querySelector('.course-card__cover')).toHaveStyle({
-      backgroundColor: 'var(--color-cover-amber)',
-    });
+    // Asserted on the inline declaration: jsdom 31+ resolves var() in computed styles, and the
+    // design tokens are not loaded in tests, so computed style would only show the fallback.
+    expect(container.querySelector('.course-card__cover').style.backgroundColor).toBe('var(--color-cover-amber)');
   });
 
   it('shows a Free pill for a free course', () => {
