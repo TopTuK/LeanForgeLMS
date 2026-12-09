@@ -160,6 +160,15 @@ function clearScormFile() {
   if (scormInput.value) scormInput.value.value = '';
 }
 
+function routeAfterImport(course) {
+  if (course?.isScormCourse) {
+    router.push({ name: 'CourseScorm', params: { id: course.id } });
+    return;
+  }
+
+  router.push({ name: 'CourseEdit', params: { id: course.id } });
+}
+
 async function handleImport() {
   errorMessage.value = '';
   if (!scormFile.value) {
