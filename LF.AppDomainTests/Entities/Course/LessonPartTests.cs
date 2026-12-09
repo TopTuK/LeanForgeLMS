@@ -395,6 +395,117 @@ public class LessonPartTests
     }
 
     [Fact]
+    public void ReplaceParts_TabsWithoutTabs_Throws()
+    {
+        var lesson = CreateLesson();
+
+        Assert.Throws<ArgumentNullException>(() => lesson.ReplaceParts([new LessonPartInput(LessonPartType.Tabs, null, null)]));
+    }
+
+    [Fact]
+    public void ReplaceParts_TabsWithOneTab_Throws()
+    {
+        var lesson = CreateLesson();
+
+        Assert.Throws<ArgumentException>(() => lesson.ReplaceParts(
+            [new LessonPartInput(LessonPartType.Tabs, null, null, Tabs: [new LessonTabInput("Overview", "Body")])]));
+    }
+
+    [Fact]
+    public void ReplaceParts_TabWithBlankTitle_Throws()
+    {
+        var lesson = CreateLesson();
+
+        Assert.Throws<ArgumentException>(() => lesson.ReplaceParts(
+            [new LessonPartInput(LessonPartType.Tabs, null, null, Tabs:
+            [
+                new LessonTabInput("  ", "Body"),
+                new LessonTabInput("Second", "More"),
+            ])]));
+    }
+
+    [Fact]
+    public void ReplaceParts_TabTextTooLong_Throws()
+    {
+        var lesson = CreateLesson();
+        var text = new string('a', LessonTab.MaxTextLength + 1);
+
+        Assert.Throws<ArgumentException>(() => lesson.ReplaceParts(
+            [new LessonPartInput(LessonPartType.Tabs, null, null, Tabs:
+            [
+                new LessonTabInput("Overview", text),
+                new LessonTabInput("Second", "More"),
+            ])]));
+    }
+
+    [Fact]
+    public void ReplaceParts_TooManyTabs_Throws()
+    {
+        var lesson = CreateLesson();
+        var tabs = Enumerable.Range(1, LessonPart.MaxTabsPerPart + 1)
+            .Select(i => new LessonTabInput($"Tab {i}", "Body"))
+            .ToList();
+
+        Assert.Throws<ArgumentException>(() => lesson.ReplaceParts(
+            [new LessonPartInput(LessonPartType.Tabs, null, null, Tabs: tabs)]));
+    }
+
+    [Fact]
+    public void ReplaceParts_ValidTabs_BuildsOrderedTrimmedTabs()
+    {
+        var lesson = CreateLesson();
+
+        lesson.ReplaceParts([new LessonPartInput(LessonPartType.Tabs, "<p>ignored</p>", null, Tabs:
+        [
+            new LessonTabInput("  First  ", "  One  "),
+            new LessonTabInput("Second", "Two"),
+        ])]);
+
+        var part = lesson.Parts[0];
+        Assert.Equal(LessonPartType.Tabs, part.PartType);
+        Assert.Null(part.Html);
+        Assert.Null(part.StorageObject);
+        Assert.Empty(part.QuizQuestions);
+        Assert.Empty(part.Files);
+        Assert.Empty(part.Cards);
+        Assert.Equal(["First", "Second"], part.Tabs.Select(t => t.Title));
+        Assert.Equal(["One", "Two"], part.Tabs.Select(t => t.Text));
+        Assert.Equal([1, 2], part.Tabs.Select(t => t.SortOrder));
+    }
+
+    [Fact]
+    public void ReplaceParts_ReorderedTabs_ReportsChange()
+    {
+        var lesson = CreateLesson();
+        var tabs = new[] { new LessonTabInput("A", "One"), new LessonTabInput("B", "Two") };
+        lesson.ReplaceParts([new LessonPartInput(LessonPartType.Tabs, null, null, Tabs: tabs)]);
+
+        Assert.False(lesson.ReplaceParts([new LessonPartInput(LessonPartType.Tabs, null, null, Tabs: tabs)]));
+        Assert.True(lesson.ReplaceParts([new LessonPartInput(LessonPartType.Tabs, null, null, Tabs:
+        [
+            new LessonTabInput("B", "Two"),
+            new LessonTabInput("A", "One"),
+        ])]));
+    }
+
+    [Fact]
+    public void ReplaceParts_TabsDifferingOnlyByFieldBoundary_ReportsChange()
+    {
+        var lesson = CreateLesson();
+        lesson.ReplaceParts([new LessonPartInput(LessonPartType.Tabs, null, null, Tabs:
+        [
+            new LessonTabInput("A\u001fB", "C"),
+            new LessonTabInput("Second", "More"),
+        ])]);
+
+        Assert.True(lesson.ReplaceParts([new LessonPartInput(LessonPartType.Tabs, null, null, Tabs:
+        [
+            new LessonTabInput("A", "B\u001fC"),
+            new LessonTabInput("Second", "More"),
+        ])]));
+    }
+
+    [Fact]
     public void RenameAndUpdateContent_ReportWhetherAnythingChanged()
     {
         var lesson = CreateLesson();

@@ -16,6 +16,7 @@ import { useCourseCoverImages } from '@/composables/useCourseCoverImages';
 import { usePlatformStore } from '@/stores/platformStore';
 import LessonImageRow from '@/components/courses/lesson/LessonImageRow.vue';
 import LessonCardGrid from '@/components/courses/lesson/LessonCardGrid.vue';
+import LessonTabs from '@/components/courses/lesson/LessonTabs.vue';
 import awaitingPaymentImage from '@/assets/payments/awaiting-payment.jpg';
 import awaitingPaymentDetailImage from '@/assets/payments/awaiting-payment-detail.jpg';
 
@@ -170,6 +171,7 @@ function lessonParts(lesson) {
     mediaUrl: part.mediaUrl ?? null,
     files: part.files ?? [],
     cards: part.cards ?? [],
+    tabs: part.tabs ?? [],
   }));
 }
 
@@ -498,6 +500,11 @@ async function downloadFile(lesson, part, file) {
                           <LessonCardGrid
                             v-else-if="part.type === 'cards'"
                             :cards="part.cards"
+                          />
+
+                          <LessonTabs
+                            v-else-if="part.type === 'tabs'"
+                            :tabs="part.tabs"
                           />
 
                           <LessonImageRow

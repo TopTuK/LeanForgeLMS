@@ -377,10 +377,14 @@ public sealed class EnrollmentEndpoints : IEndpointGroup
         part.PartType == LessonPartType.Quiz ? [.. part.QuizQuestions.Select(ToLearnerQuizQuestionResponse)] : null,
         part.PartType == LessonPartType.Quiz ? part.QuizPassThresholdPercent : null,
         part.PartType is LessonPartType.Files or LessonPartType.Image ? [.. part.Files.Select(f => ToLessonPartFileResponse(enrollmentId, lessonId, part.Id, f))] : null,
-        part.PartType == LessonPartType.Cards ? [.. part.Cards.OrderBy(c => c.SortOrder).Select(ToLessonCardResponse)] : null);
+        part.PartType == LessonPartType.Cards ? [.. part.Cards.OrderBy(c => c.SortOrder).Select(ToLessonCardResponse)] : null,
+        part.PartType == LessonPartType.Tabs ? [.. part.Tabs.OrderBy(t => t.SortOrder).Select(ToLessonTabResponse)] : null);
 
     private static LessonCardResponse ToLessonCardResponse(LessonCardDto card) => new(
         card.Id, card.Title, card.Description, card.SortOrder);
+
+    private static LessonTabResponse ToLessonTabResponse(LessonTabDto tab) => new(
+        tab.Id, tab.Title, tab.Text, tab.SortOrder);
 
     private static LessonPartFileResponse ToLessonPartFileResponse(int enrollmentId, int lessonId, int partId, LessonPartFileDto file) => new(
         file.Id,
@@ -440,7 +444,8 @@ public sealed class EnrollmentEndpoints : IEndpointGroup
         part.PartType == LessonPartType.Quiz ? [] : null,
         part.PartType == LessonPartType.Quiz ? part.QuizPassThresholdPercent : null,
         part.PartType is LessonPartType.Files or LessonPartType.Image ? [.. part.Files.Select(f => ToCoursePreviewLessonPartFileResponse(courseId, lessonId, part.Id, f))] : null,
-        part.PartType == LessonPartType.Cards ? [.. part.Cards.OrderBy(c => c.SortOrder).Select(ToLessonCardResponse)] : null);
+        part.PartType == LessonPartType.Cards ? [.. part.Cards.OrderBy(c => c.SortOrder).Select(ToLessonCardResponse)] : null,
+        part.PartType == LessonPartType.Tabs ? [.. part.Tabs.OrderBy(t => t.SortOrder).Select(ToLessonTabResponse)] : null);
 
     private static LessonPartFileResponse ToCoursePreviewLessonPartFileResponse(int courseId, int lessonId, int partId, LessonPartFileDto file) => new(
         file.Id,

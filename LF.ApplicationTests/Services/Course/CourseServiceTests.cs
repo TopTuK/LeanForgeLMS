@@ -637,6 +637,37 @@ public class CourseServiceTests
     }
 
     [Fact]
+    public async Task ReplaceLessonPartsAsync_Owner_ReplacesTabs()
+    {
+        var category = Category.Create("Backend");
+        var course = DomainCourse.Create("Title", "Short", "Description", category, createdByUserId: 1, DateTime.UtcNow);
+        var chapter = course.AddChapter("Chapter 1");
+        var lesson = chapter.AddLesson("Lesson 1");
+        var service = CreateService([course], [category], out var dbContextMock);
+        var parts = new List<ReplaceLessonPartInputDto>
+        {
+            new()
+            {
+                PartType = LessonPartType.Tabs,
+                Tabs =
+                [
+                    new LessonTabInputDto { Title = "Overview", Text = "One thing at a time" },
+                    new LessonTabInputDto { Title = "Details", Text = "The rest" },
+                ],
+            },
+        };
+
+        var result = await service.ReplaceLessonPartsAsync(course.Id, chapter.Id, lesson.Id, parts, actingUserId: 1, isAdmin: false);
+
+        Assert.NotNull(result);
+        var tabs = result!.Chapters.Single().Lessons.Single().Parts.Single().Tabs;
+        Assert.Equal(["Overview", "Details"], tabs.Select(t => t.Title));
+        Assert.Equal(["One thing at a time", "The rest"], tabs.Select(t => t.Text));
+        Assert.Equal([1, 2], tabs.Select(t => t.SortOrder));
+        dbContextMock.Verify(c => c.SaveChangesAsync(It.IsAny<CancellationToken>()), Times.Once);
+    }
+
+    [Fact]
     public async Task ReplaceLessonPartsAsync_NotOwnerNotAdmin_ThrowsCourseAuthorizationException()
     {
         // Arrange

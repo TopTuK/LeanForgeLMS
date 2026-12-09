@@ -9,4 +9,5 @@ public enum LessonPartType
     Quiz = 4,
     Files = 5,
     Cards = 6,
+    Tabs = 7,
 }

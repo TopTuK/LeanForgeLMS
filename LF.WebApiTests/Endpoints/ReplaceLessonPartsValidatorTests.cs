@@ -245,4 +245,55 @@ public class ReplaceLessonPartsValidatorTests
 
         Assert.False(result.IsValid);
     }
+
+    [Fact]
+    public void TabsPart_WithTitleAndText_Passes()
+    {
+        var part = new LessonPartRequest(nameof(LessonPartType.Tabs), null, null,
+            Tabs:
+            [
+                new LessonTabRequest("Overview", "One thing at a time"),
+                new LessonTabRequest("Details", "The rest"),
+            ]);
+
+        var result = Validator.Validate(Wrap(part));
+
+        Assert.True(result.IsValid);
+    }
+
+    [Fact]
+    public void TabsPart_WithoutTabs_Fails()
+    {
+        var part = new LessonPartRequest(nameof(LessonPartType.Tabs), null, null);
+
+        var result = Validator.Validate(Wrap(part));
+
+        Assert.False(result.IsValid);
+    }
+
+    [Fact]
+    public void TabsPart_WithBlankText_Fails()
+    {
+        var part = new LessonPartRequest(nameof(LessonPartType.Tabs), null, null,
+            Tabs:
+            [
+                new LessonTabRequest("Overview", "  "),
+                new LessonTabRequest("Details", "The rest"),
+            ]);
+
+        var result = Validator.Validate(Wrap(part));
+
+        Assert.False(result.IsValid);
+    }
+
+    [Fact]
+    public void TabsPart_WithOneTab_Fails()
+    {
+        var part = new LessonPartRequest(nameof(LessonPartType.Tabs), null, null,
+            Tabs: [new LessonTabRequest("Overview", "Body")]);
+
+        var result = Validator.Validate(Wrap(part));
+
+        Assert.False(result.IsValid);
+    }
 }

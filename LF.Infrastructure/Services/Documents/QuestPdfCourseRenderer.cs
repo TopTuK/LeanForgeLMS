@@ -332,6 +332,10 @@ internal sealed class QuestPdfCourseRenderer : ICoursePdfRenderer
                 ComposeCardGrid(container, cards);
                 break;
 
+            case TabListBlock tabs:
+                ComposeTabList(container, tabs);
+                break;
+
             case ImageBlock image:
                 // FitArea alone would upscale a small picture to fill the page; cap it at its natural size (96 dpi).
                 var picture = images[image];
@@ -371,6 +375,24 @@ internal sealed class QuestPdfCourseRenderer : ICoursePdfRenderer
 
                     for (var pad = rowCards.Count; pad < CardGridColumns; pad++)
                         row.RelativeItem();
+                });
+            }
+        });
+    }
+
+    private static void ComposeTabList(IContainer container, TabListBlock list)
+    {
+        container.Column(column =>
+        {
+            column.Spacing(10);
+
+            foreach (var tab in list.Tabs)
+            {
+                column.Item().Column(tabColumn =>
+                {
+                    tabColumn.Spacing(4);
+                    tabColumn.Item().Text(tab.Title).Bold().FontSize(12);
+                    tabColumn.Item().Text(tab.Text).FontSize(10);
                 });
             }
         });

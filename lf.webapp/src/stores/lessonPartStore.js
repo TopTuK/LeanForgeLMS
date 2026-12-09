@@ -8,14 +8,20 @@ import {
   fetchLessonPartFileObjectUrl,
 } from '@/services/lessonPartService';
 
-export const PART_TYPES = ['text', 'image', 'video', 'audio', 'quiz', 'files', 'cards'];
+export const PART_TYPES = ['text', 'image', 'video', 'audio', 'quiz', 'files', 'cards', 'tabs'];
 
 export const DEFAULT_QUIZ_PASS_THRESHOLD = 60;
 
 export const MAX_CARDS_PER_PART = 24;
+export const MIN_TABS_PER_PART = 2;
+export const MAX_TABS_PER_PART = 8;
 
 export function createBlankCard() {
   return { id: crypto.randomUUID(), title: '', description: '' };
+}
+
+export function createBlankTab() {
+  return { id: crypto.randomUUID(), title: '', text: '' };
 }
 
 export function createBlankQuizOption() {
@@ -63,6 +69,7 @@ function createPart(type, extras = {}) {
     quizPassThreshold: DEFAULT_QUIZ_PASS_THRESHOLD,
     files: [],
     cards: [],
+    tabs: [],
     ...extras,
   };
 }
@@ -152,6 +159,15 @@ function serializePart(part) {
     };
   }
 
+  if (part.type === 'tabs') {
+    return {
+      id: part.id,
+      type: part.type,
+      sortOrder: part.sortOrder,
+      tabs: (part.tabs ?? []).map((tab) => ({ title: tab.title ?? '', text: tab.text ?? '' })),
+    };
+  }
+
   return {
     id: part.id,
     type: part.type,
@@ -208,6 +224,15 @@ function toApiPart(part) {
     };
   }
 
+  if (part.type === 'tabs') {
+    return {
+      partType: 'tabs',
+      html: null,
+      storageObjectId: null,
+      tabs: (part.tabs ?? []).map((tab) => ({ title: tab.title ?? '', text: tab.text ?? '' })),
+    };
+  }
+
   return {
     partType: part.type,
     html: part.type === 'text' ? (part.html ?? '') : null,
@@ -232,6 +257,8 @@ export function isAcceptedFile(type, file) {
 export const useLessonPartStore = defineStore('lessonParts', () => {
   const partsByLessonId = ref({});
   const cardErrorsRevealed = ref(false);
+  const tabErrorsRevealed = ref(false);
+  const tabSaveAttempt = ref(0);
   const savedByLessonId = ref({});
   const revision = ref(0);
 
@@ -275,6 +302,7 @@ export const useLessonPartStore = defineStore('lessonParts', () => {
       [key]: cloneParts(partsByLessonId.value[key] ?? []),
     };
     cardErrorsRevealed.value = false;
+    tabErrorsRevealed.value = false;
     bump();
   }
 
@@ -301,11 +329,23 @@ export const useLessonPartStore = defineStore('lessonParts', () => {
     return complete;
   }
 
+  function revealTabErrors(lessonId) {
+    const complete = partsFor(lessonId)
+      .filter((part) => part.type === 'tabs')
+      .every((part) => (part.tabs ?? []).every(
+        (tab) => String(tab.title ?? '').trim() && String(tab.text ?? '').trim(),
+      ));
+    tabErrorsRevealed.value = !complete;
+    if (!complete) tabSaveAttempt.value += 1;
+    return complete;
+  }
+
   async function ensureLoaded(lessonId, apiContent = '', apiParts = [], mediaContext = {}) {
     const key = lessonKey(lessonId);
     if (partsByLessonId.value[key]) return;
 
     cardErrorsRevealed.value = false;
+    tabErrorsRevealed.value = false;
 
     let seeded;
     if (Array.isArray(apiParts) && apiParts.length > 0) {
@@ -334,6 +374,13 @@ export const useLessonPartStore = defineStore('lessonParts', () => {
             id: card.id ?? crypto.randomUUID(),
             title: card.title ?? '',
             description: card.description ?? '',
+          }))
+          : [],
+        tabs: Array.isArray(p.tabs)
+          ? p.tabs.map((tab) => ({
+            id: tab.id ?? crypto.randomUUID(),
+            title: tab.title ?? '',
+            text: tab.text ?? '',
           }))
           : [],
       }));
@@ -388,7 +435,9 @@ export const useLessonPartStore = defineStore('lessonParts', () => {
       ? { quizQuestions: [createBlankQuizQuestion()] }
       : type === 'cards'
         ? { cards: [createBlankCard()] }
-        : {};
+        : type === 'tabs'
+          ? { tabs: [createBlankTab(), createBlankTab()] }
+          : {};
     const part = createPart(type, extras);
     const insertAt = index == null ? current.length : Math.max(0, Math.min(index, current.length));
     current.splice(insertAt, 0, part);
@@ -446,6 +495,17 @@ export const useLessonPartStore = defineStore('lessonParts', () => {
       partsFor(lessonId).map((part) => (
         part.id === partId && part.type === 'cards'
           ? { ...part, cards }
+          : part
+      )),
+    );
+  }
+
+  function updateTabs(lessonId, partId, tabs) {
+    setParts(
+      lessonId,
+      partsFor(lessonId).map((part) => (
+        part.id === partId && part.type === 'tabs'
+          ? { ...part, tabs }
           : part
       )),
     );
@@ -606,6 +666,7 @@ export const useLessonPartStore = defineStore('lessonParts', () => {
 
   function discard(lessonId) {
     cardErrorsRevealed.value = false;
+    tabErrorsRevealed.value = false;
     const key = lessonKey(lessonId);
     const previous = partsByLessonId.value[key] ?? [];
     const restored = cloneParts(savedByLessonId.value[key] ?? []);
@@ -629,7 +690,10 @@ export const useLessonPartStore = defineStore('lessonParts', () => {
     isDirty,
     hasPendingUploads,
     cardErrorsRevealed,
+    tabErrorsRevealed,
+    tabSaveAttempt,
     revealCardErrors,
+    revealTabErrors,
     ensureLoaded,
     addPart,
     removePart,
@@ -638,6 +702,7 @@ export const useLessonPartStore = defineStore('lessonParts', () => {
     updateText,
     updateQuiz,
     updateCards,
+    updateTabs,
     setMediaFile,
     addFilesToPart,
     addImagesToPart,

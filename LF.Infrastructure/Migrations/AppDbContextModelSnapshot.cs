@@ -382,6 +382,37 @@ namespace LF.Infrastructure.Migrations
                     b.ToTable("LFLessonPartFiles", (string)null);
                 });
 
+            modelBuilder.Entity("LF.AppDomain.Entities.Course.LessonTab", b =>
+                {
+                    b.Property<int>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("integer");
+
+                    NpgsqlPropertyBuilderExtensions.UseIdentityByDefaultColumn(b.Property<int>("Id"));
+
+                    b.Property<int>("LessonPartId")
+                        .HasColumnType("integer");
+
+                    b.Property<int>("SortOrder")
+                        .HasColumnType("integer");
+
+                    b.Property<string>("Text")
+                        .IsRequired()
+                        .HasMaxLength(1000)
+                        .HasColumnType("character varying(1000)");
+
+                    b.Property<string>("Title")
+                        .IsRequired()
+                        .HasMaxLength(200)
+                        .HasColumnType("character varying(200)");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("LessonPartId");
+
+                    b.ToTable("LFLessonTabs", (string)null);
+                });
+
             modelBuilder.Entity("LF.AppDomain.Entities.Course.PromoCode", b =>
                 {
                     b.Property<int>("Id")
@@ -1294,6 +1325,15 @@ namespace LF.Infrastructure.Migrations
                     b.Navigation("StorageObject");
                 });
 
+            modelBuilder.Entity("LF.AppDomain.Entities.Course.LessonTab", b =>
+                {
+                    b.HasOne("LF.AppDomain.Entities.Course.LessonPart", null)
+                        .WithMany("Tabs")
+                        .HasForeignKey("LessonPartId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+                });
+
             modelBuilder.Entity("LF.AppDomain.Entities.Course.PromoCode", b =>
                 {
                     b.HasOne("LF.AppDomain.Entities.Course.Course", "Course")
@@ -1472,6 +1512,8 @@ namespace LF.Infrastructure.Migrations
                     b.Navigation("Files");
 
                     b.Navigation("QuizQuestions");
+
+                    b.Navigation("Tabs");
                 });
 
             modelBuilder.Entity("LF.AppDomain.Entities.Course.QuizAttempt", b =>

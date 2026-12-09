@@ -13,6 +13,7 @@ import {
 import LearnerQuizPart from '@/components/courses/lesson/LearnerQuizPart.vue';
 import LessonImageRow from '@/components/courses/lesson/LessonImageRow.vue';
 import LessonCardGrid from '@/components/courses/lesson/LessonCardGrid.vue';
+import LessonTabs from '@/components/courses/lesson/LessonTabs.vue';
 import LessonQuestionsPanel from '@/components/courses/lesson/LessonQuestionsPanel.vue';
 import CourseOutlineRail from '@/components/courses/learn/CourseOutlineRail.vue';
 import { track } from '@/lib/analytics';
@@ -95,6 +96,7 @@ const selectedLessonParts = computed(() => {
     quizPassThreshold: part.quizPassThresholdPercent ?? null,
     files: part.files ?? [],
     cards: part.cards ?? [],
+    tabs: part.tabs ?? [],
   }));
 });
 
@@ -450,6 +452,10 @@ function goToCourses() {
               <LessonCardGrid
                 v-else-if="part.type === 'cards'"
                 :cards="part.cards"
+              />
+              <LessonTabs
+                v-else-if="part.type === 'tabs'"
+                :tabs="part.tabs"
               />
               <ul
                 v-else-if="part.type === 'files'"
