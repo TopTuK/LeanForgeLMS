@@ -334,6 +334,8 @@ public sealed class ReplaceLessonPartsRequestValidator : AbstractValidator<Repla
                 .When(p => IsPartType(p.PartType, LessonPartType.Cards))
                 .WithMessage($"Card parts require between 1 and {LessonPart.MaxCardsPerPart} cards.");
 
+            part.RuleForEach(p => p.Cards).NotNull();
+
             part.RuleForEach(p => p.Cards).ChildRules(card =>
             {
                 card.RuleFor(c => c.Title).NotEmpty().MaximumLength(LessonCard.MaxTitleLength)
@@ -341,7 +343,7 @@ public sealed class ReplaceLessonPartsRequestValidator : AbstractValidator<Repla
 
                 card.RuleFor(c => c.Description).NotEmpty().MaximumLength(LessonCard.MaxDescriptionLength)
                     .WithMessage($"Card description is required and cannot exceed {LessonCard.MaxDescriptionLength} characters.");
-            }).When(p => IsPartType(p.PartType, LessonPartType.Cards) && p.Cards is not null);
+            }).When(p => IsPartType(p.PartType, LessonPartType.Cards) && p.Cards is not null && p.Cards.All(c => c is not null));
         });
     }
 

@@ -695,6 +695,9 @@
                     "title_placeholder": "Заголовок карточки",
                     "description_placeholder": "Краткое описание",
                     "add": "Добавить карточку",
+                    "title_required": "Укажите заголовок.",
+                    "description_required": "Укажите описание.",
+                    "incomplete": "У каждой карточки должны быть заголовок и описание.",
                     "remove": "Удалить карточку",
                     "move_earlier": "Раньше",
                     "move_later": "Позже"

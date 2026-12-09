@@ -7,6 +7,7 @@ import { MAX_CARDS_PER_PART } from '@/stores/lessonPartStore';
 const props = defineProps({
   cards: { type: Array, required: true },
   disabled: { type: Boolean, default: false },
+  showErrors: { type: Boolean, default: false },
 });
 
 const emit = defineEmits(['update:cards']);
@@ -32,6 +33,12 @@ function add() {
 function remove(id) {
   if (!canRemove.value) return;
   replace(props.cards.filter((card) => card.id !== id));
+}
+
+function fieldError(card, field) {
+  if (!props.showErrors) return '';
+  if (String(card[field] ?? '').trim()) return '';
+  return t(`courses.lessonEditor.parts.cards.${field}_required`);
 }
 
 function move(index, direction) {
@@ -87,28 +94,46 @@ function move(index, direction) {
             />
           </button>
         </div>
-        <label class="card-editor__field">
-          <span>{{ t('courses.lessonEditor.parts.cards.title') }}</span>
+        <div class="card-editor__field">
+          <label :for="`${card.id}-title`">{{ t('courses.lessonEditor.parts.cards.title') }}</label>
           <input
+            :id="`${card.id}-title`"
             type="text"
             maxlength="200"
             :value="card.title"
             :disabled="disabled"
             :placeholder="t('courses.lessonEditor.parts.cards.title_placeholder')"
+            :aria-invalid="Boolean(fieldError(card, 'title'))"
+            :aria-describedby="fieldError(card, 'title') ? `${card.id}-title-error` : undefined"
             @input="update(card.id, 'title', $event.target.value)"
           >
-        </label>
-        <label class="card-editor__field">
-          <span>{{ t('courses.lessonEditor.parts.cards.description') }}</span>
+          <span
+            v-if="fieldError(card, 'title')"
+            :id="`${card.id}-title-error`"
+            class="card-editor__error"
+            role="alert"
+          >{{ fieldError(card, 'title') }}</span>
+        </div>
+        <div class="card-editor__field">
+          <label :for="`${card.id}-description`">{{ t('courses.lessonEditor.parts.cards.description') }}</label>
           <textarea
+            :id="`${card.id}-description`"
             rows="3"
             maxlength="1000"
             :value="card.description"
             :disabled="disabled"
             :placeholder="t('courses.lessonEditor.parts.cards.description_placeholder')"
+            :aria-invalid="Boolean(fieldError(card, 'description'))"
+            :aria-describedby="fieldError(card, 'description') ? `${card.id}-description-error` : undefined"
             @input="update(card.id, 'description', $event.target.value)"
           />
-        </label>
+          <span
+            v-if="fieldError(card, 'description')"
+            :id="`${card.id}-description-error`"
+            class="card-editor__error"
+            role="alert"
+          >{{ fieldError(card, 'description') }}</span>
+        </div>
       </li>
     </ul>
     <button
@@ -203,6 +228,17 @@ function move(index, direction) {
 
 .card-editor__field textarea {
   resize: vertical;
+}
+
+.card-editor__field input[aria-invalid='true'],
+.card-editor__field textarea[aria-invalid='true'] {
+  border-color: var(--color-accent-coral);
+}
+
+.card-editor__error {
+  color: var(--color-accent-coral-dark);
+  font-size: 0.75rem;
+  font-weight: 600;
 }
 
 .card-editor__add {

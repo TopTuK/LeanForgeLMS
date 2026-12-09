@@ -145,6 +145,10 @@ function assignScormFile(file) {
   scormFile.value = file;
 }
 
+function resetScormPicker() {
+  if (scormInput.value) scormInput.value.value = '';
+}
+
 function handleScormFile(event) {
   assignScormFile(event.target.files?.[0] ?? null);
 }
@@ -152,12 +156,13 @@ function handleScormFile(event) {
 function onScormDrop(event) {
   dragging.value = false;
   if (importing.value || submitting.value) return;
+  resetScormPicker();
   assignScormFile(event.dataTransfer?.files?.[0] ?? null);
 }
 
 function clearScormFile() {
   scormFile.value = null;
-  if (scormInput.value) scormInput.value.value = '';
+  resetScormPicker();
 }
 
 function routeAfterImport(course) {
@@ -655,6 +660,11 @@ async function handleImport() {
   border-color: var(--color-ink-faint, var(--color-ink-muted));
   background: var(--color-surface-950);
   color: var(--color-ink);
+}
+
+.drop:focus-within {
+  outline: 2px solid var(--color-ring);
+  outline-offset: 2px;
 }
 
 .drop--filled {

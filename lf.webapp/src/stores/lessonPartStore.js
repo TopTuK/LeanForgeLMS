@@ -231,6 +231,7 @@ export function isAcceptedFile(type, file) {
 
 export const useLessonPartStore = defineStore('lessonParts', () => {
   const partsByLessonId = ref({});
+  const cardErrorsRevealed = ref(false);
   const savedByLessonId = ref({});
   const revision = ref(0);
 
@@ -273,6 +274,7 @@ export const useLessonPartStore = defineStore('lessonParts', () => {
       ...savedByLessonId.value,
       [key]: cloneParts(partsByLessonId.value[key] ?? []),
     };
+    cardErrorsRevealed.value = false;
     bump();
   }
 
@@ -289,9 +291,21 @@ export const useLessonPartStore = defineStore('lessonParts', () => {
     return partsFor(lessonId).some((part) => part.uploading || (part.files ?? []).some((f) => f.uploading));
   }
 
+  function revealCardErrors(lessonId) {
+    const complete = partsFor(lessonId)
+      .filter((part) => part.type === 'cards')
+      .every((part) => (part.cards ?? []).every(
+        (card) => String(card.title ?? '').trim() && String(card.description ?? '').trim(),
+      ));
+    cardErrorsRevealed.value = !complete;
+    return complete;
+  }
+
   async function ensureLoaded(lessonId, apiContent = '', apiParts = [], mediaContext = {}) {
     const key = lessonKey(lessonId);
     if (partsByLessonId.value[key]) return;
+
+    cardErrorsRevealed.value = false;
 
     let seeded;
     if (Array.isArray(apiParts) && apiParts.length > 0) {
@@ -591,6 +605,7 @@ export const useLessonPartStore = defineStore('lessonParts', () => {
   }
 
   function discard(lessonId) {
+    cardErrorsRevealed.value = false;
     const key = lessonKey(lessonId);
     const previous = partsByLessonId.value[key] ?? [];
     const restored = cloneParts(savedByLessonId.value[key] ?? []);
@@ -613,6 +628,8 @@ export const useLessonPartStore = defineStore('lessonParts', () => {
     partsFor,
     isDirty,
     hasPendingUploads,
+    cardErrorsRevealed,
+    revealCardErrors,
     ensureLoaded,
     addPart,
     removePart,

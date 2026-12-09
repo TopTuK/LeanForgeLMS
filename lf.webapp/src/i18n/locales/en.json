@@ -695,6 +695,9 @@
                     "title_placeholder": "Card title",
                     "description_placeholder": "Short description",
                     "add": "Add card",
+                    "title_required": "Enter a title.",
+                    "description_required": "Enter a description.",
+                    "incomplete": "Each card needs a title and a description.",
                     "remove": "Remove card",
                     "move_earlier": "Move earlier",
                     "move_later": "Move later"

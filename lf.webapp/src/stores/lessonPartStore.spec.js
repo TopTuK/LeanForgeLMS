@@ -191,6 +191,20 @@ describe('useLessonPartStore', () => {
     ]);
   });
 
+  it('keeps an incomplete card grid from being treated as ready to save', () => {
+    const store = useLessonPartStore();
+    const part = store.addPart(lessonId, 'cards');
+    store.updateCards(lessonId, part.id, [{ id: 'c1', title: 'Focus', description: '  ' }]);
+
+    expect(store.revealCardErrors(lessonId)).toBe(false);
+    expect(store.cardErrorsRevealed).toBe(true);
+
+    store.updateCards(lessonId, part.id, [{ id: 'c1', title: 'Focus', description: 'One thing' }]);
+
+    expect(store.revealCardErrors(lessonId)).toBe(true);
+    expect(store.cardErrorsRevealed).toBe(false);
+  });
+
   it('exposes the supported part types and default threshold', () => {
     expect(PART_TYPES).toContain('quiz');
     expect(PART_TYPES).toContain('cards');

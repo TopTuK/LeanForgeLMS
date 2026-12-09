@@ -380,6 +380,21 @@ public class LessonPartTests
     }
 
     [Fact]
+    public void ReplaceParts_CardsDifferingOnlyByFieldBoundary_ReportsChange()
+    {
+        var lesson = CreateLesson();
+        lesson.ReplaceParts([new LessonPartInput(LessonPartType.Cards, null, null, Cards:
+        [
+            new LessonCardInput("A\u001fB", "C"),
+        ])]);
+
+        Assert.True(lesson.ReplaceParts([new LessonPartInput(LessonPartType.Cards, null, null, Cards:
+        [
+            new LessonCardInput("A", "B\u001fC"),
+        ])]));
+    }
+
+    [Fact]
     public void RenameAndUpdateContent_ReportWhetherAnythingChanged()
     {
         var lesson = CreateLesson();

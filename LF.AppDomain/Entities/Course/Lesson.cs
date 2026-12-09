@@ -97,13 +97,21 @@ public sealed class Lesson
                 builder.Append('F').Append(file.FileName).Append(Sep).Append(file.StorageObject?.Id ?? file.StorageObjectId).Append(Sep);
 
             foreach (var card in part.Cards.OrderBy(c => c.SortOrder))
-                builder.Append('C').Append(card.Title).Append(Sep).Append(card.Description).Append(Sep);
+            {
+                // Length prefixes keep a separator inside one field from matching a different split.
+                builder.Append('C');
+                AppendCounted(builder, card.Title);
+                AppendCounted(builder, card.Description);
+            }
 
             builder.Append('');
         }
 
         return builder.ToString();
     }
+
+    private static void AppendCounted(System.Text.StringBuilder builder, string value) =>
+        builder.Append(value.Length).Append(':').Append(value);
 
     internal void SetSortOrder(int sortOrder) => SortOrder = sortOrder;
 }

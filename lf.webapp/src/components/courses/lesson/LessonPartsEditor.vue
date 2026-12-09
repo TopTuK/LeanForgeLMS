@@ -195,6 +195,7 @@ onBeforeUnmount(() => {
                 v-else-if="part.type === 'cards'"
                 :cards="part.cards"
                 :disabled="disabled"
+                :show-errors="partStore.cardErrorsRevealed"
                 @update:cards="partStore.updateCards(lessonId, part.id, $event)"
               />
               <LessonMediaPart
