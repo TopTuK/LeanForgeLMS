@@ -487,6 +487,15 @@ internal sealed class EnrollmentService(
                             StorageObjectContentType = f.StorageObject.ContentType,
                             StorageObjectSizeBytes = f.StorageObject.SizeBytes,
                         })],
+                    Cards = [.. p.Cards
+                        .OrderBy(c => c.SortOrder)
+                        .Select(c => new LessonCardDto
+                        {
+                            Id = c.Id,
+                            Title = c.Title,
+                            Description = c.Description,
+                            SortOrder = c.SortOrder,
+                        })],
                 })]
             : [],
     };
@@ -531,6 +540,10 @@ internal sealed class EnrollmentService(
             .ThenInclude(l => l.Parts)
             .ThenInclude(p => p.Files)
             .ThenInclude(f => f.StorageObject)
+            .Include(c => c.Chapters)
+            .ThenInclude(ch => ch.Lessons)
+            .ThenInclude(l => l.Parts)
+            .ThenInclude(p => p.Cards)
             .FirstOrDefaultAsync(c => c.Id == courseId);
 
     private static EnrollmentDetailDto ToDetailDto(DomainEnrollment enrollment, DomainCourse course, bool withholdContent = false) => new()
@@ -601,6 +614,15 @@ internal sealed class EnrollmentService(
                                         StorageObjectKey = f.StorageObject.ObjectKey,
                                         StorageObjectContentType = f.StorageObject.ContentType,
                                         StorageObjectSizeBytes = f.StorageObject.SizeBytes,
+                                    })],
+                                Cards = [.. p.Cards
+                                    .OrderBy(c => c.SortOrder)
+                                    .Select(c => new LessonCardDto
+                                    {
+                                        Id = c.Id,
+                                        Title = c.Title,
+                                        Description = c.Description,
+                                        SortOrder = c.SortOrder,
                                     })],
                             })],
                     })],

@@ -10,4 +10,5 @@ public sealed class ReplaceLessonPartInputDto
     public IReadOnlyList<QuizQuestionInputDto>? QuizQuestions { get; init; }
     public int? QuizPassThresholdPercent { get; init; }
     public IReadOnlyList<LessonPartFileInputDto>? Files { get; init; }
+    public IReadOnlyList<LessonCardInputDto>? Cards { get; init; }
 }

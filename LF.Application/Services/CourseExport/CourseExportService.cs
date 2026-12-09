@@ -114,6 +114,15 @@ internal sealed class CourseExportService(
                     await foreach (var image in LoadImagesAsync(part, ct))
                         blocks.Add(image);
                     break;
+
+                case LessonPartType.Cards:
+                    if (part.Cards.Count > 0)
+                    {
+                        blocks.Add(new CardGridBlock([.. part.Cards
+                            .OrderBy(c => c.SortOrder)
+                            .Select(c => new CardBlock(c.Title, c.Description))]));
+                    }
+                    break;
             }
         }
 

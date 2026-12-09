@@ -8,4 +8,5 @@ public enum LessonPartType
     Audio = 3,
     Quiz = 4,
     Files = 5,
+    Cards = 6,
 }

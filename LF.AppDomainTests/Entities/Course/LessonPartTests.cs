@@ -295,6 +295,91 @@ public class LessonPartTests
     }
 
     [Fact]
+    public void ReplaceParts_CardsWithoutCards_Throws()
+    {
+        var lesson = CreateLesson();
+
+        Assert.Throws<ArgumentNullException>(() => lesson.ReplaceParts([new LessonPartInput(LessonPartType.Cards, null, null)]));
+    }
+
+    [Fact]
+    public void ReplaceParts_CardsWithNoCards_Throws()
+    {
+        var lesson = CreateLesson();
+
+        Assert.Throws<ArgumentException>(() => lesson.ReplaceParts(
+            [new LessonPartInput(LessonPartType.Cards, null, null, Cards: [])]));
+    }
+
+    [Fact]
+    public void ReplaceParts_CardWithBlankTitle_Throws()
+    {
+        var lesson = CreateLesson();
+
+        Assert.Throws<ArgumentException>(() => lesson.ReplaceParts(
+            [new LessonPartInput(LessonPartType.Cards, null, null, Cards: [new LessonCardInput("  ", "Body")])]));
+    }
+
+    [Fact]
+    public void ReplaceParts_CardTitleTooLong_Throws()
+    {
+        var lesson = CreateLesson();
+        var title = new string('a', LessonCard.MaxTitleLength + 1);
+
+        Assert.Throws<ArgumentException>(() => lesson.ReplaceParts(
+            [new LessonPartInput(LessonPartType.Cards, null, null, Cards: [new LessonCardInput(title, "Body")])]));
+    }
+
+    [Fact]
+    public void ReplaceParts_TooManyCards_Throws()
+    {
+        var lesson = CreateLesson();
+        var cards = Enumerable.Range(1, LessonPart.MaxCardsPerPart + 1)
+            .Select(i => new LessonCardInput($"Card {i}", "Body"))
+            .ToList();
+
+        Assert.Throws<ArgumentException>(() => lesson.ReplaceParts(
+            [new LessonPartInput(LessonPartType.Cards, null, null, Cards: cards)]));
+    }
+
+    [Fact]
+    public void ReplaceParts_ValidCards_BuildsOrderedTrimmedCards()
+    {
+        var lesson = CreateLesson();
+
+        lesson.ReplaceParts([new LessonPartInput(LessonPartType.Cards, "<p>ignored</p>", null, Cards:
+        [
+            new LessonCardInput("  First  ", "  One  "),
+            new LessonCardInput("Second", "Two"),
+        ])]);
+
+        var part = lesson.Parts[0];
+        Assert.Equal(LessonPartType.Cards, part.PartType);
+        Assert.Null(part.Html);
+        Assert.Null(part.StorageObject);
+        Assert.Empty(part.QuizQuestions);
+        Assert.Empty(part.Files);
+        Assert.Equal(["First", "Second"], part.Cards.Select(c => c.Title));
+        Assert.Equal(["One", "Two"], part.Cards.Select(c => c.Description));
+        Assert.Equal([1, 2], part.Cards.Select(c => c.SortOrder));
+    }
+
+    [Fact]
+    public void ReplaceParts_ReorderedCards_ReportsChange()
+    {
+        var lesson = CreateLesson();
+        var cards = new[] { new LessonCardInput("A", "One"), new LessonCardInput("B", "Two") };
+        lesson.ReplaceParts([new LessonPartInput(LessonPartType.Cards, null, null, Cards: cards)]);
+
+        Assert.False(lesson.ReplaceParts([new LessonPartInput(LessonPartType.Cards, null, null, Cards: cards)]));
+        Assert.True(lesson.ReplaceParts([new LessonPartInput(LessonPartType.Cards, null, null, Cards:
+        [
+            new LessonCardInput("B", "Two"),
+            new LessonCardInput("A", "One"),
+        ])]));
+    }
+
+    [Fact]
     public void RenameAndUpdateContent_ReportWhetherAnythingChanged()
     {
         var lesson = CreateLesson();

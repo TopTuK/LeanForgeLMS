@@ -328,6 +328,10 @@ internal sealed class QuestPdfCourseRenderer : ICoursePdfRenderer
                 ComposeTable(container, table);
                 break;
 
+            case CardGridBlock cards:
+                ComposeCardGrid(container, cards);
+                break;
+
             case ImageBlock image:
                 // FitArea alone would upscale a small picture to fill the page; cap it at its natural size (96 dpi).
                 var picture = images[image];
@@ -337,6 +341,39 @@ internal sealed class QuestPdfCourseRenderer : ICoursePdfRenderer
                     .Image(picture).FitArea();
                 break;
         }
+    }
+
+    private const int CardGridColumns = 3;
+
+    private static void ComposeCardGrid(IContainer container, CardGridBlock grid)
+    {
+        container.Column(column =>
+        {
+            column.Spacing(8);
+
+            for (var i = 0; i < grid.Cards.Count; i += CardGridColumns)
+            {
+                var rowCards = grid.Cards.Skip(i).Take(CardGridColumns).ToList();
+
+                column.Item().Row(row =>
+                {
+                    row.Spacing(8);
+
+                    foreach (var card in rowCards)
+                    {
+                        row.RelativeItem().Border(0.5f).BorderColor(Colors.Grey.Lighten1).Padding(8).Column(cardColumn =>
+                        {
+                            cardColumn.Spacing(4);
+                            cardColumn.Item().Text(card.Title).Bold().FontSize(11);
+                            cardColumn.Item().Text(card.Description).FontSize(10);
+                        });
+                    }
+
+                    for (var pad = rowCards.Count; pad < CardGridColumns; pad++)
+                        row.RelativeItem();
+                });
+            }
+        });
     }
 
     private static void ComposeTable(IContainer container, TableBlock table)

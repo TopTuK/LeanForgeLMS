@@ -180,4 +180,47 @@ public class ReplaceLessonPartsValidatorTests
 
         Assert.False(result.IsValid);
     }
+
+    [Fact]
+    public void CardsPart_WithTitleAndDescription_Passes()
+    {
+        var part = new LessonPartRequest(nameof(LessonPartType.Cards), null, null,
+            Cards: [new LessonCardRequest("Focus", "One thing at a time")]);
+
+        var result = Validator.Validate(Wrap(part));
+
+        Assert.True(result.IsValid);
+    }
+
+    [Fact]
+    public void CardsPart_WithoutCards_Fails()
+    {
+        var part = new LessonPartRequest(nameof(LessonPartType.Cards), null, null);
+
+        var result = Validator.Validate(Wrap(part));
+
+        Assert.False(result.IsValid);
+    }
+
+    [Fact]
+    public void CardsPart_WithBlankTitle_Fails()
+    {
+        var part = new LessonPartRequest(nameof(LessonPartType.Cards), null, null,
+            Cards: [new LessonCardRequest("  ", "Body")]);
+
+        var result = Validator.Validate(Wrap(part));
+
+        Assert.False(result.IsValid);
+    }
+
+    [Fact]
+    public void CardsPart_WithTooManyCards_Fails()
+    {
+        var cards = Enumerable.Range(1, 25).Select(i => new LessonCardRequest($"Card {i}", "Body")).ToList();
+        var part = new LessonPartRequest(nameof(LessonPartType.Cards), null, null, Cards: cards);
+
+        var result = Validator.Validate(Wrap(part));
+
+        Assert.False(result.IsValid);
+    }
 }

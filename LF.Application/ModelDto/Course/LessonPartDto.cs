@@ -14,4 +14,5 @@ public sealed class LessonPartDto
     public IReadOnlyList<QuizQuestionDto> QuizQuestions { get; init; } = [];
     public int? QuizPassThresholdPercent { get; init; }
     public IReadOnlyList<LessonPartFileDto> Files { get; init; } = [];
+    public IReadOnlyList<LessonCardDto> Cards { get; init; } = [];
 }

@@ -481,9 +481,13 @@ internal sealed class CourseService(
                 }).ToList();
             }
 
+            var cards = part.Cards?
+                .Select(c => new LessonCardInput(c.Title, c.Description))
+                .ToList();
+
             // Text parts carry rich HTML (TipTap); other part types never render Html so leave them untouched.
             var html = part.PartType == LessonPartType.Text ? _htmlSanitizer.Sanitize(part.Html) : part.Html;
-            inputs.Add(new LessonPartInput(part.PartType, html, storageObject, quizQuestions, part.QuizPassThresholdPercent, files));
+            inputs.Add(new LessonPartInput(part.PartType, html, storageObject, quizQuestions, part.QuizPassThresholdPercent, files, cards));
         }
 
         if (lesson.ReplaceParts(inputs))
@@ -740,6 +744,10 @@ internal sealed class CourseService(
             .ThenInclude(l => l.Parts)
             .ThenInclude(p => p.Files)
             .ThenInclude(f => f.StorageObject)
+            .Include(c => c.Chapters)
+            .ThenInclude(ch => ch.Lessons)
+            .ThenInclude(l => l.Parts)
+            .ThenInclude(p => p.Cards)
             .Include(c => c.Category)
             .Include(c => c.CoverImageStorageObject)
             .FirstOrDefaultAsync(c => c.Id == courseId);
@@ -761,6 +769,10 @@ internal sealed class CourseService(
             .ThenInclude(l => l.Parts)
             .ThenInclude(p => p.Files)
             .ThenInclude(f => f.StorageObject)
+            .Include(c => c.Chapters)
+            .ThenInclude(ch => ch.Lessons)
+            .ThenInclude(l => l.Parts)
+            .ThenInclude(p => p.Cards)
             .Include(c => c.Category)
             .Include(c => c.CoverImageStorageObject)
             .FirstOrDefaultAsync(c => c.Id == courseId);

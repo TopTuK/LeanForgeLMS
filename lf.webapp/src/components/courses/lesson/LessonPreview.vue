@@ -2,6 +2,7 @@
 import { computed } from 'vue';
 import { useI18n } from 'vue-i18n';
 import LessonImageRow from './LessonImageRow.vue';
+import LessonCardGrid from './LessonCardGrid.vue';
 
 const props = defineProps({
   title: { type: String, default: '' },
@@ -86,6 +87,11 @@ function rowImages(part) {
             </ul>
           </div>
         </div>
+
+        <LessonCardGrid
+          v-else-if="part.type === 'cards'"
+          :cards="part.cards"
+        />
 
         <LessonImageRow
           v-else-if="part.type === 'image' && part.files?.length > 0"

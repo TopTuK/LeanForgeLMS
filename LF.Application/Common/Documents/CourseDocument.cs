@@ -41,6 +41,10 @@ public sealed record TableRow(bool IsHeader, IReadOnlyList<IReadOnlyList<TextRun
 
 public sealed record ImageBlock(byte[] Data) : DocumentBlock;
 
+public sealed record CardBlock(string Title, string Description);
+
+public sealed record CardGridBlock(IReadOnlyList<CardBlock> Cards) : DocumentBlock;
+
 public sealed record TextRun(
     string Text,
     bool Bold = false,

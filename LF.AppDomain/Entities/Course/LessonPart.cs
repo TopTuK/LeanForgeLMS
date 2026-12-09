@@ -7,9 +7,11 @@ namespace LF.AppDomain.Entities.Course;
 public sealed class LessonPart
 {
     public const int DefaultQuizPassThresholdPercent = 60;
+    public const int MaxCardsPerPart = 24;
 
     private readonly List<QuizQuestion> _quizQuestions = [];
     private readonly List<LessonPartFile> _files = [];
+    private readonly List<LessonCard> _cards = [];
 
     private LessonPart()
     {
@@ -25,6 +27,7 @@ public sealed class LessonPart
     public IReadOnlyList<QuizQuestion> QuizQuestions => _quizQuestions.AsReadOnly();
     public int? QuizPassThresholdPercent { get; private set; }
     public IReadOnlyList<LessonPartFile> Files => _files.AsReadOnly();
+    public IReadOnlyList<LessonCard> Cards => _cards.AsReadOnly();
 
     internal static LessonPart Create(
         LessonPartType partType,
@@ -33,7 +36,8 @@ public sealed class LessonPart
         StorageObject? storageObject,
         IReadOnlyList<QuizQuestionInput>? quizQuestions = null,
         int? quizPassThresholdPercent = null,
-        IReadOnlyList<LessonPartFileInput>? files = null)
+        IReadOnlyList<LessonPartFileInput>? files = null,
+        IReadOnlyList<LessonCardInput>? cards = null)
     {
         if (partType == LessonPartType.Text)
         {
@@ -64,6 +68,12 @@ public sealed class LessonPart
             if (files is not null && files.Any(f => f.StorageObject?.ObjectType != StorageObjectType.Image))
                 throw new ArgumentException("Image lesson parts only accept image storage objects.", nameof(files));
         }
+        else if (partType == LessonPartType.Cards)
+        {
+            ArgumentNullException.ThrowIfNull(cards);
+            if (cards.Count is < 1 or > MaxCardsPerPart)
+                throw new ArgumentException($"Card lesson parts require between 1 and {MaxCardsPerPart} cards.", nameof(cards));
+        }
         else
         {
             ArgumentNullException.ThrowIfNull(storageObject);
@@ -75,7 +85,7 @@ public sealed class LessonPart
             SortOrder = sortOrder,
             Html = partType == LessonPartType.Text ? html!.Trim() : null,
             StorageObjectId = storageObject?.Id,
-            StorageObject = partType is LessonPartType.Quiz or LessonPartType.Files ? null : storageObject,
+            StorageObject = partType is LessonPartType.Quiz or LessonPartType.Files or LessonPartType.Cards ? null : storageObject,
             QuizPassThresholdPercent = partType == LessonPartType.Quiz ? quizPassThresholdPercent ?? DefaultQuizPassThresholdPercent : null,
         };
 
@@ -88,6 +98,11 @@ public sealed class LessonPart
         {
             for (var i = 0; i < files.Count; i++)
                 part._files.Add(LessonPartFile.Create(files[i].FileName, i + 1, files[i].StorageObject));
+        }
+        else if (partType == LessonPartType.Cards)
+        {
+            for (var i = 0; i < cards!.Count; i++)
+                part._cards.Add(LessonCard.Create(cards[i].Title, cards[i].Description, i + 1));
         }
 
         return part;

@@ -1,4 +1,5 @@
 using FluentValidation;
+using LF.AppDomain.Entities.Course;
 using LF.AppDomain.Models.Course.Enums;
 using LF.AppDomain.Models.Storage.Enums;
 using LF.Application.Services.Scorm;
@@ -14,6 +15,8 @@ public sealed record QuizQuestionResponse(int Id, string Text, string QuestionTy
 
 public sealed record LessonPartFileResponse(int Id, string FileName, int StorageObjectId, long SizeBytes, string ContentType, string DownloadUrl);
 
+public sealed record LessonCardResponse(int Id, string Title, string Description, int SortOrder);
+
 public sealed record LessonPartResponse(
     int Id,
     string PartType,
@@ -23,7 +26,8 @@ public sealed record LessonPartResponse(
     string? MediaUrl,
     IReadOnlyList<QuizQuestionResponse>? QuizQuestions = null,
     int? QuizPassThresholdPercent = null,
-    IReadOnlyList<LessonPartFileResponse>? Files = null);
+    IReadOnlyList<LessonPartFileResponse>? Files = null,
+    IReadOnlyList<LessonCardResponse>? Cards = null);
 
 public sealed record LessonResponse(int Id, string Title, string Content, bool IncludeInPreview, int SortOrder, IReadOnlyList<LessonPartResponse> Parts);
 
@@ -263,13 +267,16 @@ public sealed record QuizQuestionRequest(string Text, string QuestionType, int S
 
 public sealed record LessonPartFileRequest(string FileName, int StorageObjectId);
 
+public sealed record LessonCardRequest(string Title, string Description);
+
 public sealed record LessonPartRequest(
     string PartType,
     string? Html,
     int? StorageObjectId,
     IReadOnlyList<QuizQuestionRequest>? QuizQuestions = null,
     int? QuizPassThresholdPercent = null,
-    IReadOnlyList<LessonPartFileRequest>? Files = null);
+    IReadOnlyList<LessonPartFileRequest>? Files = null,
+    IReadOnlyList<LessonCardRequest>? Cards = null);
 
 public sealed record ReplaceLessonPartsRequest(IReadOnlyList<LessonPartRequest> Parts);
 
@@ -280,7 +287,7 @@ public sealed class ReplaceLessonPartsRequestValidator : AbstractValidator<Repla
         RuleForEach(x => x.Parts).ChildRules(part =>
         {
             part.RuleFor(p => p.PartType).Must(t => Enum.TryParse<LessonPartType>(t, ignoreCase: true, out _))
-                .WithMessage("Part type must be one of Text, Image, Video, Audio, Quiz, Files.");
+                .WithMessage("Part type must be one of Text, Image, Video, Audio, Quiz, Files, Cards.");
 
             part.RuleFor(p => p.Html).NotEmpty()
                 .When(p => IsPartType(p.PartType, LessonPartType.Text))
@@ -320,6 +327,19 @@ public sealed class ReplaceLessonPartsRequestValidator : AbstractValidator<Repla
             part.RuleFor(p => p.QuizPassThresholdPercent).InclusiveBetween(1, 100)
                 .When(p => IsPartType(p.PartType, LessonPartType.Quiz) && p.QuizPassThresholdPercent is not null)
                 .WithMessage("Quiz pass threshold must be between 1 and 100.");
+
+            part.RuleFor(p => p.Cards).Must(c => c is { Count: >= 1 and <= LessonPart.MaxCardsPerPart })
+                .When(p => IsPartType(p.PartType, LessonPartType.Cards))
+                .WithMessage($"Card parts require between 1 and {LessonPart.MaxCardsPerPart} cards.");
+
+            part.RuleForEach(p => p.Cards).ChildRules(card =>
+            {
+                card.RuleFor(c => c.Title).NotEmpty().MaximumLength(LessonCard.MaxTitleLength)
+                    .WithMessage($"Card title is required and cannot exceed {LessonCard.MaxTitleLength} characters.");
+
+                card.RuleFor(c => c.Description).NotEmpty().MaximumLength(LessonCard.MaxDescriptionLength)
+                    .WithMessage($"Card description is required and cannot exceed {LessonCard.MaxDescriptionLength} characters.");
+            }).When(p => IsPartType(p.PartType, LessonPartType.Cards) && p.Cards is not null);
         });
     }
 

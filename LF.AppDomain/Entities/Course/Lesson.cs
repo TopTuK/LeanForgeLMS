@@ -67,7 +67,7 @@ public sealed class Lesson
 
         _parts.Clear();
         for (var i = 0; i < parts.Count; i++)
-            _parts.Add(LessonPart.Create(parts[i].PartType, i + 1, parts[i].Html, parts[i].StorageObject, parts[i].QuizQuestions, parts[i].QuizPassThresholdPercent, parts[i].Files));
+            _parts.Add(LessonPart.Create(parts[i].PartType, i + 1, parts[i].Html, parts[i].StorageObject, parts[i].QuizQuestions, parts[i].QuizPassThresholdPercent, parts[i].Files, parts[i].Cards));
 
         return before != PartsFingerprint();
     }
@@ -95,6 +95,9 @@ public sealed class Lesson
 
             foreach (var file in part.Files.OrderBy(f => f.SortOrder))
                 builder.Append('F').Append(file.FileName).Append(Sep).Append(file.StorageObject?.Id ?? file.StorageObjectId).Append(Sep);
+
+            foreach (var card in part.Cards.OrderBy(c => c.SortOrder))
+                builder.Append('C').Append(card.Title).Append(Sep).Append(card.Description).Append(Sep);
 
             builder.Append('');
         }
