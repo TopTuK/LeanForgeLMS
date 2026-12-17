@@ -44,7 +44,8 @@ internal sealed class OpenIddictClientRegistry(
         {
             ClientId = descriptor.ClientId,
             ClientName = dto.ClientName,
-            RedirectUris = [.. dto.RedirectUris.Select(u => u.AbsoluteUri)],
+            // OpenIddict stores and matches OriginalString ordinally, so echo exactly that back to the client.
+            RedirectUris = [.. dto.RedirectUris.Select(u => u.OriginalString)],
             Scopes = dto.Scopes,
             IssuedAt = timeProvider.GetUtcNow(),
         };

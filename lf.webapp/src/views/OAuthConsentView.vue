@@ -30,12 +30,20 @@ function authorizeUrl(extraParams = {}) {
   return `/connect/authorize?${params}`;
 }
 
+// An expired session sends the user through login and back into the same authorize request.
+function redirectToLoginIfSignedOut(error) {
+  if (error?.response?.status !== 401) return false;
+  window.location.assign(`/login?returnUrl=${encodeURIComponent(authorizeUrl())}`);
+  return true;
+}
+
 async function handleAllow() {
   isSubmitting.value = true;
   try {
     await grantConsent(route.query.client_id, scope.value);
     window.location.assign(authorizeUrl());
-  } catch {
+  } catch (error) {
+    if (redirectToLoginIfSignedOut(error)) return;
     hasError.value = true;
     isSubmitting.value = false;
   }
@@ -56,11 +64,11 @@ onMounted(async () => {
 
   try {
     consent.value = await fetchConsent(clientId, scope.value);
-  } catch {
+  } catch (error) {
+    if (redirectToLoginIfSignedOut(error)) return;
     hasError.value = true;
-  } finally {
-    isLoading.value = false;
   }
+  isLoading.value = false;
 });
 </script>
 

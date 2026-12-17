@@ -246,6 +246,28 @@ internal sealed class GrpcCourseService(ILogger<GrpcCourseService> logger,
         return await CallOrDefaultAsync(() => _courseServiceRpcClient.AddLessonAsync(request));
     }
 
+    public async Task<AddedLessonDto?> AddLessonWithPartsAsync(int courseId, int chapterId, AddLessonDto dto,
+        IReadOnlyList<ReplaceLessonPartInputDto> parts, int actingUserId, bool isAdmin)
+    {
+        _logger.LogInformation("GrpcCourseService::AddLessonWithPartsAsync: called with CourseId={CourseId} ChapterId={ChapterId} ActingUserId={ActingUserId}",
+            courseId, chapterId, actingUserId);
+
+        var request = new AddLessonWithPartsRequest
+        {
+            CourseId = courseId,
+            ChapterId = chapterId,
+            Title = dto.Title,
+            IncludeInPreview = dto.IncludeInPreview,
+            ActingUserId = actingUserId,
+            ActingIsAdmin = isAdmin,
+        };
+        request.Parts.AddRange(parts.Select(ToLessonPartInput));
+
+        return await CallOrDefaultAsync(
+            () => _courseServiceRpcClient.AddLessonWithPartsAsync(request),
+            reply => new AddedLessonDto { LessonId = reply.LessonId, Course = reply.Course.Adapt<CourseDetailDto>() });
+    }
+
     public async Task<CourseDetailDto?> UpdateLessonAsync(int courseId, int chapterId, int lessonId, UpdateLessonDto dto, int actingUserId, bool isAdmin)
     {
         _logger.LogInformation("GrpcCourseService::UpdateLessonAsync: called with CourseId={CourseId} ChapterId={ChapterId} LessonId={LessonId} ActingUserId={ActingUserId}",
@@ -257,7 +279,7 @@ internal sealed class GrpcCourseService(ILogger<GrpcCourseService> logger,
             ChapterId = chapterId,
             LessonId = lessonId,
             Title = dto.Title,
-            Content = dto.Content ?? string.Empty,
+            Content = dto.Content,
             IncludeInPreview = dto.IncludeInPreview,
             ActingUserId = actingUserId,
             ActingIsAdmin = isAdmin,
@@ -352,6 +374,25 @@ internal sealed class GrpcCourseService(ILogger<GrpcCourseService> logger,
         request.Parts.AddRange(parts.Select(ToLessonPartInput));
 
         return await CallOrDefaultAsync(() => _courseServiceRpcClient.ReplaceLessonPartsAsync(request));
+    }
+
+    public async Task<CourseDetailDto?> AppendLessonPartsAsync(
+        int courseId, int chapterId, int lessonId, IReadOnlyList<ReplaceLessonPartInputDto> parts, int actingUserId, bool isAdmin)
+    {
+        _logger.LogInformation("GrpcCourseService::AppendLessonPartsAsync: called with CourseId={CourseId} ChapterId={ChapterId} LessonId={LessonId} ActingUserId={ActingUserId}",
+            courseId, chapterId, lessonId, actingUserId);
+
+        var request = new ReplaceLessonPartsRequest
+        {
+            CourseId = courseId,
+            ChapterId = chapterId,
+            LessonId = lessonId,
+            ActingUserId = actingUserId,
+            ActingIsAdmin = isAdmin,
+        };
+        request.Parts.AddRange(parts.Select(ToLessonPartInput));
+
+        return await CallOrDefaultAsync(() => _courseServiceRpcClient.AppendLessonPartsAsync(request));
     }
 
     public async Task<UnpublishCourseResultDto?> UnpublishCourseAsync(int courseId, int actingUserId)
@@ -500,12 +541,16 @@ internal sealed class GrpcCourseService(ILogger<GrpcCourseService> logger,
         return input;
     }
 
-    private static async Task<CourseDetailDto?> CallOrDefaultAsync(Func<AsyncUnaryCall<CourseDetailReply>> call)
+    private static Task<CourseDetailDto?> CallOrDefaultAsync(Func<AsyncUnaryCall<CourseDetailReply>> call) =>
+        CallOrDefaultAsync(call, reply => reply.Adapt<CourseDetailDto>());
+
+    private static async Task<TResult?> CallOrDefaultAsync<TReply, TResult>(Func<AsyncUnaryCall<TReply>> call, Func<TReply, TResult> map)
+        where TResult : class
     {
         try
         {
             var reply = await call();
-            return reply.Adapt<CourseDetailDto>();
+            return map(reply);
         }
         catch (RpcException ex) when (ex.StatusCode == StatusCode.NotFound)
         {

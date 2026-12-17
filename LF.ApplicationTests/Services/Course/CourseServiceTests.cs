@@ -841,6 +841,168 @@ public class CourseServiceTests
     }
 
     [Fact]
+    public async Task ReplaceLessonPartsAsync_AnotherAuthorsUpload_IsReportedAsNotFound()
+    {
+        var category = Category.Create("Backend");
+        var course = DomainCourse.Create("Title", "Short", "Description", category, createdByUserId: 1, DateTime.UtcNow);
+        var chapter = course.AddChapter("Chapter 1");
+        var lesson = chapter.AddLesson("Lesson 1");
+        var foreign = StorageObject.Create(StorageObjectType.Video, "videos/b.mp4", "video/mp4", 100, createdByUserId: 2, DateTime.UtcNow);
+        EntityIdSetter.SetId(foreign, 7);
+        var service = CreateService([course], [category], [foreign], out var dbContextMock);
+
+        var ex = await Assert.ThrowsAsync<ArgumentException>(() => service.ReplaceLessonPartsAsync(course.Id, chapter.Id, lesson.Id,
+            [new() { PartType = LessonPartType.Video, StorageObjectId = 7 }], actingUserId: 1, isAdmin: false));
+
+        Assert.StartsWith("Storage object 7 not found.", ex.Message);
+        dbContextMock.Verify(c => c.SaveChangesAsync(It.IsAny<CancellationToken>()), Times.Never);
+    }
+
+    [Fact]
+    public async Task ReplaceLessonPartsAsync_AnotherAuthorsUploadInFiles_IsReportedAsNotFound()
+    {
+        var category = Category.Create("Backend");
+        var course = DomainCourse.Create("Title", "Short", "Description", category, createdByUserId: 1, DateTime.UtcNow);
+        var chapter = course.AddChapter("Chapter 1");
+        var lesson = chapter.AddLesson("Lesson 1");
+        var foreign = StorageObject.Create(StorageObjectType.File, "files/b.pdf", "application/pdf", 100, createdByUserId: 2, DateTime.UtcNow);
+        EntityIdSetter.SetId(foreign, 7);
+        var service = CreateService([course], [category], [foreign], out _);
+
+        await Assert.ThrowsAsync<ArgumentException>(() => service.ReplaceLessonPartsAsync(course.Id, chapter.Id, lesson.Id,
+            [new() { PartType = LessonPartType.Files, Files = [new LessonPartFileInputDto { FileName = "b.pdf", StorageObjectId = 7 }] }],
+            actingUserId: 1, isAdmin: false));
+    }
+
+    [Fact]
+    public async Task ReplaceLessonPartsAsync_MediaTheCourseAlreadyUses_IsAcceptedWhoeverUploadedIt()
+    {
+        var category = Category.Create("Backend");
+        var course = DomainCourse.Create("Title", "Short", "Description", category, createdByUserId: 1, DateTime.UtcNow);
+        var chapter = course.AddChapter("Chapter 1");
+        var lesson = chapter.AddLesson("Lesson 1");
+        var adminUpload = StorageObject.Create(StorageObjectType.Video, "videos/b.mp4", "video/mp4", 100, createdByUserId: 99, DateTime.UtcNow);
+        EntityIdSetter.SetId(adminUpload, 7);
+        lesson.ReplaceParts([new LessonPartInput(LessonPartType.Video, null, adminUpload)]);
+        var service = CreateService([course], [category], [adminUpload], out _);
+
+        var result = await service.ReplaceLessonPartsAsync(course.Id, chapter.Id, lesson.Id,
+            [new() { PartType = LessonPartType.Text, Html = "<p>Intro</p>" }, new() { PartType = LessonPartType.Video, StorageObjectId = 7 }],
+            actingUserId: 1, isAdmin: false);
+
+        Assert.Equal(2, result!.Chapters.Single().Lessons.Single().Parts.Count);
+    }
+
+    [Fact]
+    public async Task ReplaceLessonPartsAsync_Admin_MayUseAnyUpload()
+    {
+        var category = Category.Create("Backend");
+        var course = DomainCourse.Create("Title", "Short", "Description", category, createdByUserId: 1, DateTime.UtcNow);
+        var chapter = course.AddChapter("Chapter 1");
+        var lesson = chapter.AddLesson("Lesson 1");
+        var foreign = StorageObject.Create(StorageObjectType.Video, "videos/b.mp4", "video/mp4", 100, createdByUserId: 2, DateTime.UtcNow);
+        EntityIdSetter.SetId(foreign, 7);
+        var service = CreateService([course], [category], [foreign], out _);
+
+        var result = await service.ReplaceLessonPartsAsync(course.Id, chapter.Id, lesson.Id,
+            [new() { PartType = LessonPartType.Video, StorageObjectId = 7 }], actingUserId: 999, isAdmin: true);
+
+        Assert.Single(result!.Chapters.Single().Lessons.Single().Parts);
+    }
+
+    [Fact]
+    public async Task AddLessonWithPartsAsync_SavesTheLessonAndItsPartsOnce()
+    {
+        var category = Category.Create("Backend");
+        var course = DomainCourse.Create("Title", "Short", "Description", category, createdByUserId: 1, DateTime.UtcNow);
+        var chapter = course.AddChapter("Chapter 1");
+        chapter.AddLesson("Existing");
+        var service = CreateService([course], [category], out var dbContextMock);
+
+        var result = await service.AddLessonWithPartsAsync(course.Id, chapter.Id, new AddLessonDto { Title = "New" },
+            [new() { PartType = LessonPartType.Text, Html = "<p>Body</p>" }], actingUserId: 1, isAdmin: false);
+
+        Assert.NotNull(result);
+        var added = result!.Course.Chapters.Single().Lessons.Single(l => l.Title == "New");
+        Assert.Equal(result.LessonId, added.Id);
+        Assert.Equal("<p>Body</p>", Assert.Single(added.Parts).Html);
+        dbContextMock.Verify(c => c.SaveChangesAsync(It.IsAny<CancellationToken>()), Times.Once);
+    }
+
+    [Fact]
+    public async Task AddLessonWithPartsAsync_RejectedPart_SavesNothing()
+    {
+        var category = Category.Create("Backend");
+        var course = DomainCourse.Create("Title", "Short", "Description", category, createdByUserId: 1, DateTime.UtcNow);
+        var chapter = course.AddChapter("Chapter 1");
+        var service = CreateService([course], [category], out var dbContextMock);
+
+        await Assert.ThrowsAnyAsync<Exception>(() => service.AddLessonWithPartsAsync(course.Id, chapter.Id, new AddLessonDto { Title = "New" },
+            [new() { PartType = LessonPartType.Tabs, Tabs = [new LessonTabInputDto { Title = "Only", Text = "one" }] }], actingUserId: 1, isAdmin: false));
+
+        dbContextMock.Verify(c => c.SaveChangesAsync(It.IsAny<CancellationToken>()), Times.Never);
+    }
+
+    [Fact]
+    public async Task AddLessonWithPartsAsync_ChapterNotFound_ReturnsNull()
+    {
+        var category = Category.Create("Backend");
+        var course = DomainCourse.Create("Title", "Short", "Description", category, createdByUserId: 1, DateTime.UtcNow);
+        var service = CreateService([course], [category], out var dbContextMock);
+
+        var result = await service.AddLessonWithPartsAsync(course.Id, 999, new AddLessonDto { Title = "New" }, [], actingUserId: 1, isAdmin: false);
+
+        Assert.Null(result);
+        dbContextMock.Verify(c => c.SaveChangesAsync(It.IsAny<CancellationToken>()), Times.Never);
+    }
+
+    [Fact]
+    public async Task AppendLessonPartsAsync_KeepsTheCurrentPartsAndAddsTheNewOnesAfterThem()
+    {
+        var category = Category.Create("Backend");
+        var course = DomainCourse.Create("Title", "Short", "Description", category, createdByUserId: 1, DateTime.UtcNow);
+        var chapter = course.AddChapter("Chapter 1");
+        var lesson = chapter.AddLesson("Lesson 1");
+        lesson.ReplaceParts([new LessonPartInput(LessonPartType.Text, "<p>First</p>", null)]);
+        var service = CreateService([course], [category], out var dbContextMock);
+
+        var result = await service.AppendLessonPartsAsync(course.Id, chapter.Id, lesson.Id,
+            [new() { PartType = LessonPartType.Text, Html = "<p>Second</p>" }], actingUserId: 1, isAdmin: false);
+
+        Assert.Equal(["<p>First</p>", "<p>Second</p>"], result!.Chapters.Single().Lessons.Single().Parts.Select(p => p.Html));
+        dbContextMock.Verify(c => c.SaveChangesAsync(It.IsAny<CancellationToken>()), Times.Once);
+    }
+
+    [Fact]
+    public async Task AppendLessonPartsAsync_NotOwnerNotAdmin_ThrowsCourseAuthorizationException()
+    {
+        var category = Category.Create("Backend");
+        var course = DomainCourse.Create("Title", "Short", "Description", category, createdByUserId: 1, DateTime.UtcNow);
+        var chapter = course.AddChapter("Chapter 1");
+        var lesson = chapter.AddLesson("Lesson 1");
+        var service = CreateService([course], [category], out _);
+
+        await Assert.ThrowsAsync<CourseAuthorizationException>(() => service.AppendLessonPartsAsync(course.Id, chapter.Id, lesson.Id,
+            [new() { PartType = LessonPartType.Text, Html = "<p>x</p>" }], actingUserId: 2, isAdmin: false));
+    }
+
+    [Fact]
+    public async Task UpdateLessonAsync_NullContent_KeepsTheCurrentContent()
+    {
+        var category = Category.Create("Backend");
+        var course = DomainCourse.Create("Title", "Short", "Description", category, createdByUserId: 1, DateTime.UtcNow);
+        var chapter = course.AddChapter("Chapter 1");
+        var lesson = chapter.AddLesson("Lesson 1", "<p>Saved by the editor</p>");
+        var service = CreateService([course], [category], out _);
+
+        var result = await service.UpdateLessonAsync(course.Id, chapter.Id, lesson.Id,
+            new UpdateLessonDto { Title = "Renamed", Content = null, IncludeInPreview = true }, actingUserId: 1, isAdmin: false);
+
+        var updated = result!.Chapters.Single().Lessons.Single();
+        Assert.Equal(("Renamed", "<p>Saved by the editor</p>", true), (updated.Title, updated.Content, updated.IncludeInPreview));
+    }
+
+    [Fact]
     public async Task CreateCourseAsync_SanitizesDescriptionBeforePersisting()
     {
         var category = Category.Create("Backend");

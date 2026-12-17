@@ -155,17 +155,15 @@ public class CourseToolsTests
     }
 
     [Fact]
-    public async Task AddLesson_PartsRejected_TellsTheClientWhichLessonToFix()
+    public async Task AddLesson_PartsRejected_ReturnsTheDomainMessage()
     {
         _authoring.Setup(s => s.AddLessonAsync(CourseId, ChapterId, It.IsAny<AddLessonDto>(), It.IsAny<IReadOnlyList<ReplaceLessonPartInputDto>>(), UserId, false))
-            .ThrowsAsync(new LessonPartsRejectedException(LessonId, "Quiz questions require at least two options.", new ArgumentException()));
+            .ThrowsAsync(new ArgumentException("Quiz questions require at least two options.", "parts"));
 
         var ex = await Assert.ThrowsAsync<McpException>(() =>
             WriteTools().AddLessonAsync(CourseId, ChapterId, "Lesson", [new McpLessonPart("Quiz")]));
 
-        Assert.Contains($"Lesson {LessonId} was created", ex.Message);
-        Assert.Contains("Quiz questions require at least two options.", ex.Message);
-        Assert.Contains("replace_lesson_parts", ex.Message);
+        Assert.Equal("Quiz questions require at least two options.", ex.Message);
     }
 
     [Fact]
@@ -208,20 +206,47 @@ public class CourseToolsTests
     public async Task AppendLessonParts_RequiresAtLeastOnePart()
     {
         await Assert.ThrowsAsync<McpException>(() => WriteTools().AppendLessonPartsAsync(CourseId, ChapterId, LessonId, []));
+        await Assert.ThrowsAsync<McpException>(() => WriteTools().AppendLessonPartsAsync(CourseId, ChapterId, LessonId, null));
 
         _authoring.VerifyNoOtherCalls();
     }
 
     [Fact]
-    public async Task UpdateLesson_KeepsTheLegacyLessonContent()
+    public async Task UpdateLesson_ChangesOnlyTheDetailsWithoutReadingTheLesson()
     {
-        _authoring.Setup(s => s.GetCourseAsync(CourseId, UserId, false)).ReturnsAsync(Course());
-        _authoring.Setup(s => s.UpdateLessonAsync(CourseId, ChapterId, LessonId, It.IsAny<UpdateLessonDto>(), UserId, false)).ReturnsAsync(Course());
+        _authoring.Setup(s => s.UpdateLessonDetailsAsync(CourseId, ChapterId, LessonId, "Renamed", false, UserId, false)).ReturnsAsync(Course());
 
         await WriteTools().UpdateLessonAsync(CourseId, ChapterId, LessonId, "Renamed");
 
-        _authoring.Verify(s => s.UpdateLessonAsync(CourseId, ChapterId, LessonId,
-            It.Is<UpdateLessonDto>(d => d.Title == "Renamed" && d.Content == "legacy" && !d.IncludeInPreview), UserId, false));
+        _authoring.Verify(s => s.UpdateLessonDetailsAsync(CourseId, ChapterId, LessonId, "Renamed", false, UserId, false));
+        _authoring.VerifyNoOtherCalls();
+    }
+
+    [Fact]
+    public async Task ReplaceLessonParts_NullParts_IsRejectedInsteadOfClearingTheLesson()
+    {
+        await Assert.ThrowsAsync<McpException>(() => WriteTools().ReplaceLessonPartsAsync(CourseId, ChapterId, LessonId, null));
+
+        _authoring.VerifyNoOtherCalls();
+    }
+
+    [Fact]
+    public async Task ReplaceLessonParts_EmptyList_StillDeletesEveryPart()
+    {
+        _authoring.Setup(s => s.ReplaceLessonPartsAsync(CourseId, ChapterId, LessonId, It.Is<IReadOnlyList<ReplaceLessonPartInputDto>>(p => p.Count == 0), UserId, false))
+            .ReturnsAsync(Course());
+
+        await WriteTools().ReplaceLessonPartsAsync(CourseId, ChapterId, LessonId, []);
+
+        _authoring.Verify(s => s.ReplaceLessonPartsAsync(CourseId, ChapterId, LessonId, It.Is<IReadOnlyList<ReplaceLessonPartInputDto>>(p => p.Count == 0), UserId, false));
+    }
+
+    [Fact]
+    public async Task ListMyCourses_PageWhoseOffsetOverflows_IsRejected()
+    {
+        await Assert.ThrowsAsync<McpException>(() => ReadTools().ListMyCoursesAsync(page: 85899347, pageSize: 50));
+
+        _authoring.VerifyNoOtherCalls();
     }
 
     [Fact]

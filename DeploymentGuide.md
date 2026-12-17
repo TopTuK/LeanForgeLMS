@@ -67,10 +67,12 @@ Images, video, audio and files cannot be uploaded over MCP.
 encrypted. Production needs two PKCS#12 files (signing and encryption), both with the private
 key. Self-signed is enough — browsers never see them. Commands to create them are in
 [`mcp.md`](./mcp.md). Copy the two `.pfx` files to `oauth-keys/` next to the compose file
-(that directory is mounted read-only at `/app/oauth-keys`). Both paths have to be set. If
-either file is missing, the API falls back to keys that disappear on every restart and every
-connected client is signed out. Replacing either file later does the same, so keep a copy of
-the PFX files off the server and do not commit them. Leave `OAuthServer__AllowInsecureHttp`
+(that directory is mounted read-only at `/app/oauth-keys`, and the container's UID `1654` must
+be able to read it — see [§4](#4-one-time-server-preparation)). Set both paths. If a path setting is
+blank, the API logs a warning and falls back to keys that disappear on every restart, so every
+connected client is signed out. If a path is set but the file is missing or unreadable, the API
+does not start; restore the PFX and check its permissions. Replacing either file later also
+signs every client out, so keep a copy of the PFX files off the server and do not commit them. Leave `OAuthServer__AllowInsecureHttp`
 unset here; that switch is only for the local compose file, which has no TLS.
 
 Because TLS terminates at the proxy, `ASPNETCORE_FORWARDEDHEADERS_ENABLED=true` is set so
@@ -233,7 +235,10 @@ sync **replaces** `.env`, so a hand-added certificate line disappears on the nex
 those four secrets are added to the workflow, keep a copy of the lines and put them back
 after a sync (or the API signs MCP tokens with keys that vanish on restart). `MCP_VIRTUAL_HOST`
 is safe to omit when the default hostname is the one in DNS: the compose file already
-defaults it.
+defaults it. The deploy workflow reads the `MCP_VIRTUAL_HOST` repository variable when
+building the `lf-webapi` image, to bake
+the MCP address into the SPA's `/mcp/connect` page (`VITE_MCP_RESOURCE_URL`), so a changed
+hostname needs a new image build, not only a `.env` sync.
 
 Backups (`.env.bak.*`) accumulate in the deploy directory — prune them by hand
 occasionally. To roll back a bad sync: `cp .env.bak.<ts> .env` on the server, then
@@ -259,9 +264,12 @@ chmod 600 .env
 docker network inspect pmi_network >/dev/null || docker network create pmi_network
 
 # 4. Signing keys for the MCP authorization server (see mcp.md for how to create the PFX files)
-mkdir -p oauth-keys && chmod 700 oauth-keys
-# copy signing.pfx and encryption.pfx into oauth-keys/, then set the four
-# OAuthServer__*Certificate* lines in .env (see §3)
+mkdir -p oauth-keys
+# copy signing.pfx and encryption.pfx into oauth-keys/, then let the container user
+# (UID 1654, APP_UID of the .NET images) read them; other users still get nothing
+sudo chown -R 1654:"$(id -g)" oauth-keys
+chmod 750 oauth-keys && chmod 640 oauth-keys/*.pfx
+# finally set the four OAuthServer__*Certificate* lines in .env (see §3)
 ```
 
 Nothing else is needed: the compose file creates its own networks and volumes, database
@@ -480,7 +488,8 @@ Caveats:
 | Compose exits with `Set X in .env` | A required variable is unset; compose fails fast by design. If `.env` is managed by the sync workflow ([§3.1](#31-syncing-env-from-github-actions)), add the missing secret/variable and re-run it |
 | `.env` on the server looks stale after rotating a secret | Re-run `Manual sync production .env`, then `docker compose -f docker-compose.production.yml up -d`. Previous files are kept as `.env.bak.<timestamp>` in the deploy directory |
 | Sync workflow fails at *Render .env* with `required secret … is not set` | That repository secret is missing/empty; the server `.env` is left untouched |
-| MCP clients are signed out after every API restart | Signing or encryption PFX missing, or a sync replaced `.env` and dropped the `OAuthServer__*Certificate*` lines. Check `lf-webapi` logs for the ephemeral-key warning |
+| MCP clients are signed out after every API restart | An `OAuthServer__*CertificatePath` setting is blank, e.g. a sync replaced `.env` and dropped the `OAuthServer__*Certificate*` lines. Check `lf-webapi` logs for the ephemeral-key warning |
+| `lf-webapi` exits on startup with a certificate error | A certificate path is set but the PFX is missing, unreadable by UID 1654, or the password is wrong. Restore the file under `oauth-keys/` and re-apply the §4 ownership and permissions |
 | MCP client cannot discover the authorization server | `MCP_VIRTUAL_HOST` shares the API hostname, so the SPA answers `/.well-known/...`. Give MCP its own DNS name |
 | `lf-mcpserver` logs JWKS / discovery failures | `Mcp__Issuer` must equal `OAuthServer__Issuer`, and `Mcp__IssuerBackchannelUrl` must be `http://lf-webapi:8080` (the public issuer is not reachable on `leanforge-internal`) |
 | MCP returns 401 for a signed-in author | The token `aud` must be `https://<MCP_VIRTUAL_HOST>/mcp`. A demoted author keeps the current access token until it expires; the next refresh is refused |

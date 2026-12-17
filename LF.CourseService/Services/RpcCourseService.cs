@@ -286,7 +286,38 @@ public class RpcCourseService(
         _logger.LogInformation("RpcCourseService::ReplaceLessonParts: called with CourseId={CourseId} ChapterId={ChapterId} LessonId={LessonId} ActingUserId={ActingUserId}",
             request.CourseId, request.ChapterId, request.LessonId, request.ActingUserId);
 
-        var parts = request.Parts.Select(p => new ReplaceLessonPartInputDto
+        var parts = ToPartInputs(request.Parts);
+        var course = await GuardedAsync(() =>
+            _courseService.ReplaceLessonPartsAsync(request.CourseId, request.ChapterId, request.LessonId, parts, request.ActingUserId, request.ActingIsAdmin));
+        return ToReply(course);
+    }
+
+    public override async Task<CourseDetailReply> AppendLessonParts(ReplaceLessonPartsRequest request, ServerCallContext context)
+    {
+        _logger.LogInformation("RpcCourseService::AppendLessonParts: called with CourseId={CourseId} ChapterId={ChapterId} LessonId={LessonId} ActingUserId={ActingUserId}",
+            request.CourseId, request.ChapterId, request.LessonId, request.ActingUserId);
+
+        var parts = ToPartInputs(request.Parts);
+        var course = await GuardedAsync(() =>
+            _courseService.AppendLessonPartsAsync(request.CourseId, request.ChapterId, request.LessonId, parts, request.ActingUserId, request.ActingIsAdmin));
+        return ToReply(course);
+    }
+
+    public override async Task<AddLessonWithPartsReply> AddLessonWithParts(AddLessonWithPartsRequest request, ServerCallContext context)
+    {
+        _logger.LogInformation("RpcCourseService::AddLessonWithParts: called with CourseId={CourseId} ChapterId={ChapterId} ActingUserId={ActingUserId}",
+            request.CourseId, request.ChapterId, request.ActingUserId);
+
+        var dto = new AddLessonDto { Title = request.Title, IncludeInPreview = request.IncludeInPreview };
+        var parts = ToPartInputs(request.Parts);
+
+        var added = await GuardedAsync(() =>
+            _courseService.AddLessonWithPartsAsync(request.CourseId, request.ChapterId, dto, parts, request.ActingUserId, request.ActingIsAdmin));
+        return new AddLessonWithPartsReply { LessonId = added.LessonId, Course = ToReply(added.Course) };
+    }
+
+    private static List<ReplaceLessonPartInputDto> ToPartInputs(IEnumerable<LessonPartInput> requestParts) =>
+        requestParts.Select(p => new ReplaceLessonPartInputDto
         {
             PartType = p.PartType.Adapt<AppLessonPartType>(),
             Html = p.Html,
@@ -320,11 +351,6 @@ public class RpcCourseService(
                 Text = t.Text,
             })],
         }).ToList();
-
-        var course = await GuardedAsync(() =>
-            _courseService.ReplaceLessonPartsAsync(request.CourseId, request.ChapterId, request.LessonId, parts, request.ActingUserId, request.ActingIsAdmin));
-        return ToReply(course);
-    }
 
     public override async Task<ListCatalogReply> ListCatalog(ListCatalogRequest request, ServerCallContext context)
     {
@@ -644,12 +670,12 @@ public class RpcCourseService(
         return ToCoursePreviewReply(preview);
     }
 
-    private static async Task<CourseDetailDto> GuardedAsync(Func<Task<CourseDetailDto?>> operation)
+    private static async Task<T> GuardedAsync<T>(Func<Task<T?>> operation) where T : class
     {
         try
         {
-            var course = await operation();
-            return course ?? throw new RpcException(new Status(StatusCode.NotFound, "Course, chapter or lesson not found."));
+            var result = await operation();
+            return result ?? throw new RpcException(new Status(StatusCode.NotFound, "Course, chapter or lesson not found."));
         }
         catch (CourseAuthorizationException ex)
         {

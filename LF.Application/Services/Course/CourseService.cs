@@ -368,6 +368,33 @@ internal sealed class CourseService(
         return course.Adapt<CourseDetailDto>();
     }
 
+    public async Task<AddedLessonDto?> AddLessonWithPartsAsync(int courseId, int chapterId, AddLessonDto dto,
+        IReadOnlyList<ReplaceLessonPartInputDto> parts, int actingUserId, bool isAdmin)
+    {
+        _logger.LogInformation("CourseService::AddLessonWithPartsAsync: called with CourseId={CourseId} ChapterId={ChapterId} PartCount={PartCount} ActingUserId={ActingUserId}",
+            courseId, chapterId, parts.Count, actingUserId);
+
+        var course = await LoadCourseForMutationAsync(courseId);
+        if (course is null)
+            return null;
+
+        EnsureOwnership(course, actingUserId, isAdmin);
+
+        var chapter = course.Chapters.FirstOrDefault(c => c.Id == chapterId);
+        if (chapter is null)
+            return null;
+
+        var inputs = await BuildPartInputsAsync(course, parts, actingUserId, isAdmin);
+
+        // The parts are validated by the domain before anything is saved, so a rejected part leaves no lesson behind.
+        var lesson = chapter.AddLesson(dto.Title, _htmlSanitizer.Sanitize(dto.Content), dto.IncludeInPreview);
+        lesson.ReplaceParts(inputs);
+        await _courseChangeTracker.TrackLessonChangeAsync(course, lesson, CourseContentChangeKind.LessonAdded);
+        await _dbContext.SaveChangesAsync();
+
+        return new AddedLessonDto { LessonId = lesson.Id, Course = course.Adapt<CourseDetailDto>() };
+    }
+
     public async Task<CourseDetailDto?> UpdateLessonAsync(int courseId, int chapterId, int lessonId, UpdateLessonDto dto, int actingUserId, bool isAdmin)
     {
         _logger.LogInformation("CourseService::UpdateLessonAsync: called with CourseId={CourseId} ChapterId={ChapterId} LessonId={LessonId} ActingUserId={ActingUserId}",
@@ -386,7 +413,7 @@ internal sealed class CourseService(
 
         // Non-short-circuiting '|': both edits must apply. The preview flag only affects the public
         // course page, not what enrolled students see, so it is not announced.
-        var contentChanged = lesson.Rename(dto.Title) | lesson.UpdateContent(_htmlSanitizer.Sanitize(dto.Content));
+        var contentChanged = lesson.Rename(dto.Title) | (dto.Content is not null && lesson.UpdateContent(_htmlSanitizer.Sanitize(dto.Content)));
         lesson.SetIncludeInPreview(dto.IncludeInPreview);
         if (contentChanged)
             await _courseChangeTracker.TrackLessonChangeAsync(course, lesson, CourseContentChangeKind.LessonUpdated);
@@ -459,6 +486,45 @@ internal sealed class CourseService(
         if (lesson is null)
             return null;
 
+        var inputs = await BuildPartInputsAsync(course, parts, actingUserId, isAdmin);
+
+        if (lesson.ReplaceParts(inputs))
+            await _courseChangeTracker.TrackLessonChangeAsync(course, lesson, CourseContentChangeKind.LessonUpdated);
+
+        await _dbContext.SaveChangesAsync();
+
+        return course.Adapt<CourseDetailDto>();
+    }
+
+    public async Task<CourseDetailDto?> AppendLessonPartsAsync(
+        int courseId, int chapterId, int lessonId, IReadOnlyList<ReplaceLessonPartInputDto> parts, int actingUserId, bool isAdmin)
+    {
+        _logger.LogInformation("CourseService::AppendLessonPartsAsync: called with CourseId={CourseId} ChapterId={ChapterId} LessonId={LessonId} PartCount={PartCount} ActingUserId={ActingUserId}",
+            courseId, chapterId, lessonId, parts.Count, actingUserId);
+
+        var course = await LoadCourseForMutationAsync(courseId);
+        if (course is null)
+            return null;
+
+        EnsureOwnership(course, actingUserId, isAdmin);
+
+        var chapter = course.Chapters.FirstOrDefault(c => c.Id == chapterId);
+        var lesson = chapter?.Lessons.FirstOrDefault(l => l.Id == lessonId);
+        if (lesson is null)
+            return null;
+
+        lesson.AppendParts(await BuildPartInputsAsync(course, parts, actingUserId, isAdmin));
+        await _courseChangeTracker.TrackLessonChangeAsync(course, lesson, CourseContentChangeKind.LessonUpdated);
+        await _dbContext.SaveChangesAsync();
+
+        return course.Adapt<CourseDetailDto>();
+    }
+
+    // A part may reference media the acting user uploaded or media this course already uses; anything else
+    // is reported as not found, so an author cannot probe for or borrow another author's uploads.
+    private async Task<List<LessonPartInput>> BuildPartInputsAsync(
+        DomainCourse course, IReadOnlyList<ReplaceLessonPartInputDto> parts, int actingUserId, bool isAdmin)
+    {
         var storageObjectIds = parts
             .SelectMany(p => (p.StorageObjectId is { } id ? [id] : Enumerable.Empty<int>())
                 .Concat((p.Files ?? []).Select(f => f.StorageObjectId)))
@@ -468,6 +534,16 @@ internal sealed class CourseService(
         var storageObjectsById = storageObjectIds.Count == 0
             ? []
             : await _dbContext.StorageObjects.Where(s => storageObjectIds.Contains(s.Id)).ToDictionaryAsync(s => s.Id);
+
+        if (!isAdmin && storageObjectsById.Count > 0)
+        {
+            var courseStorageIds = CollectStorageObjects(course).Select(s => s.Id).ToHashSet();
+            foreach (var storageObject in storageObjectsById.Values.ToList())
+            {
+                if (storageObject.CreatedByUserId != actingUserId && !courseStorageIds.Contains(storageObject.Id))
+                    storageObjectsById.Remove(storageObject.Id);
+            }
+        }
 
         var inputs = new List<LessonPartInput>(parts.Count);
         foreach (var part in parts)
@@ -512,12 +588,7 @@ internal sealed class CourseService(
             inputs.Add(new LessonPartInput(part.PartType, html, storageObject, quizQuestions, part.QuizPassThresholdPercent, files, cards, tabs));
         }
 
-        if (lesson.ReplaceParts(inputs))
-            await _courseChangeTracker.TrackLessonChangeAsync(course, lesson, CourseContentChangeKind.LessonUpdated);
-
-        await _dbContext.SaveChangesAsync();
-
-        return course.Adapt<CourseDetailDto>();
+        return inputs;
     }
 
     public async Task<UpdateCourseDetailsResultDto?> UpdateCourseDetailsAsync(int courseId, UpdateCourseDetailsDto dto, int actingUserId, bool isAdmin)

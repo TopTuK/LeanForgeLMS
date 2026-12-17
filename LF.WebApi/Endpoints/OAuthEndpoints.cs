@@ -80,16 +80,17 @@ public sealed class OAuthEndpoints : IEndpointGroup
             return Reject(Errors.AccessDenied, "Only course authors can connect MCP clients.");
         }
 
+        // Checked before the stored consent: a Deny on this request wins even if an older approval exists.
+        if (string.Equals((string?)request[OAuthServerSetup.ConsentDecisionParameter], "denied", StringComparison.Ordinal))
+        {
+            logger.LogInformation("OAuthEndpoints::Authorize: user {UserId} denied client {ClientId}", userId, request.ClientId);
+            return Reject(Errors.AccessDenied, "The user denied the authorization request.");
+        }
+
         var scopes = GrantedScopes(request.GetScopes());
         var authorizationId = await consentStore.FindConsentAsync(userId.Value, request.ClientId!, scopes, ct);
         if (authorizationId is null)
         {
-            if (string.Equals((string?)request[OAuthServerSetup.ConsentDecisionParameter], "denied", StringComparison.Ordinal))
-            {
-                logger.LogInformation("OAuthEndpoints::Authorize: user {UserId} denied client {ClientId}", userId, request.ClientId);
-                return Reject(Errors.AccessDenied, "The user denied the authorization request.");
-            }
-
             if (request.HasPromptValue(PromptValues.None))
                 return Reject(Errors.ConsentRequired, "The user has not approved this client.");
 

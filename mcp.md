@@ -67,6 +67,8 @@ These values are set in `docker-compose.yml` and must stay in pairs. The token's
 
 Point a client at `http://localhost:8082/mcp` and sign in as in step 2.
 
+The address shown on the SPA's `/mcp/connect` page is baked in when the SPA is built, from the `VITE_MCP_RESOURCE_URL` build argument of `LF.WebApi/Dockerfile`. `docker-compose.yml` passes the local address, the production workflow passes `https://<MCP_VIRTUAL_HOST>/mcp`, and any build without it shows the production address. Keep it equal to `OAuthServer__McpResourceUrl`.
+
 ## 4. Production
 
 The deploy workflow builds `ghcr.io/toptuk/leanforgelms/mcpserver` and `docker-compose.production.yml` runs it behind the shared nginx-proxy.
@@ -79,7 +81,7 @@ The deploy workflow builds `ghcr.io/toptuk/leanforgelms/mcpserver` and `docker-c
    - `Mcp__IssuerBackchannelUrl` = `http://lf-webapi:8080`
 3. Create two certificates and mount them. These are not the site's TLS certificate (nginx-proxy already has that). OpenIddict uses one certificate to sign access tokens and a second to encrypt refresh tokens and authorization codes. Both must be PKCS#12 (`.pfx`) files that contain the private key. Self-signed is enough: browsers never see them. Aspire and `dotnet run` in Development generate their own dev certificates, so this step is for Docker and production only.
 
-   Both paths have to be set. If either file is missing, the API falls back to keys that disappear on every restart and every connected client is signed out. Replacing either file later has the same effect, so keep a copy of the PFX files somewhere safe and do not commit them.
+   Set both paths. If either path setting is left blank, the API (outside Development) logs a warning and falls back to keys that disappear on every restart, so every connected client is signed out. If a path is set but the file is missing or the container cannot read it, the API does not start: restore the PFX and check its permissions (step below). Replacing either file later signs every client out too, so keep a copy of the PFX files somewhere safe and do not commit them.
 
    On the server (or any machine with OpenSSL), from an empty directory:
 
@@ -107,7 +109,14 @@ Export-PfxCertificate -Cert $signing -FilePath .\oauth-keys\signing.pfx -Passwor
 Export-PfxCertificate -Cert $encryption -FilePath .\oauth-keys\encryption.pfx -Password (Read-Host "Encryption PFX password" -AsSecureString)
 ```
 
-   Copy `signing.pfx` and `encryption.pfx` into `./oauth-keys` next to `docker-compose.production.yml` on the server. That directory is mounted read-only at `/app/oauth-keys`. Set in `.env`:
+   Copy `signing.pfx` and `encryption.pfx` into `./oauth-keys` next to `docker-compose.production.yml` on the server. That directory is mounted read-only at `/app/oauth-keys`, and the API container runs as UID `1654` (`APP_UID` of the .NET images), not as the deploy user, so give that UID read access without opening the files to everyone:
+
+```bash
+sudo chown -R 1654:"$(id -g)" oauth-keys
+chmod 750 oauth-keys && chmod 640 oauth-keys/*.pfx
+```
+
+   Set in `.env`:
 
 ```bash
 OAuthServer__SigningCertificatePath=/app/oauth-keys/signing.pfx
@@ -131,4 +140,4 @@ A token only sees the tools its scopes allow. The author can edit courses they c
 
 New images, video, audio and files cannot be uploaded through MCP. Those lesson parts can only reuse storage objects that `get_lesson` already returns. Upload new media in the course editor.
 
-`replace_lesson_parts` replaces every part of the lesson. Parts left out of the list are deleted. `add_lesson` creates the lesson first and then writes its parts; if the parts are rejected, the error names the new lesson id so the client can fix it with `replace_lesson_parts` instead of creating the lesson again.
+`replace_lesson_parts` replaces every part of the lesson. Parts left out of the list are deleted, and an explicit `[]` deletes them all. `add_lesson` saves the lesson and its parts together: if a part is rejected, no lesson is created and the client can simply retry. `append_lesson_parts` adds parts after the current ones on the server, so two clients appending at the same time both keep their parts. `update_lesson` changes only the title and the preview flag.

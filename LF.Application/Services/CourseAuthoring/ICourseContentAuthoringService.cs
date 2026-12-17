@@ -14,16 +14,16 @@ public interface ICourseContentAuthoringService
     Task<CourseDetailDto?> AddChapterAsync(int courseId, string title, int actingUserId, bool isAdmin);
     Task<CourseDetailDto?> RenameChapterAsync(int courseId, int chapterId, string title, int actingUserId, bool isAdmin);
 
-    // Adds the lesson, then writes its parts. These are two calls to LF.CourseService, so when the parts
-    // are rejected the lesson already exists: LessonPartsRejectedException carries its id.
+    // Adds the lesson and its parts in one save, so rejected parts leave no lesson behind.
     Task<AddedLessonDto?> AddLessonAsync(int courseId, int chapterId, AddLessonDto dto,
         IReadOnlyList<ReplaceLessonPartInputDto> parts, int actingUserId, bool isAdmin);
 
-    Task<CourseDetailDto?> UpdateLessonAsync(int courseId, int chapterId, int lessonId, UpdateLessonDto dto, int actingUserId, bool isAdmin);
+    // Changes only the title and preview flag; the lesson's content is never sent, so a concurrent edit is kept.
+    Task<CourseDetailDto?> UpdateLessonDetailsAsync(int courseId, int chapterId, int lessonId, string title, bool includeInPreview, int actingUserId, bool isAdmin);
     Task<CourseDetailDto?> ReplaceLessonPartsAsync(int courseId, int chapterId, int lessonId,
         IReadOnlyList<ReplaceLessonPartInputDto> parts, int actingUserId, bool isAdmin);
 
-    // Keeps the lesson's current parts (including their uploaded media) and adds the new ones after them.
+    // Adds the new parts after the lesson's current ones on the server, so two appends never overwrite each other.
     Task<CourseDetailDto?> AppendLessonPartsAsync(int courseId, int chapterId, int lessonId,
         IReadOnlyList<ReplaceLessonPartInputDto> parts, int actingUserId, bool isAdmin);
 }

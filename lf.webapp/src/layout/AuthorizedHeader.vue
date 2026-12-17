@@ -258,14 +258,14 @@ function go(name) {
         >
           {{ displayName || $t('nav.profile') }}
         </button>
-        <button
+        <router-link
           v-if="authStore.canViewTeachingCourses"
-          type="button"
+          :to="{ name: 'McpConnect' }"
           class="rounded-md px-2 py-2 text-left text-sm font-medium text-ink-muted hover:bg-surface-900 hover:text-ink"
-          @click="go('McpConnect')"
+          @click="closeMobile"
         >
           {{ $t('nav.mcp') }}
-        </button>
+        </router-link>
         <button
           v-if="authStore.isAdmin"
           type="button"

@@ -13,6 +13,9 @@ public sealed class CourseReadTools(ICourseContentAuthoringService authoring, IM
 {
     private const int MaxPageSize = 50;
 
+    // The course service computes the offset as (page - 1) * pageSize in int32.
+    private const int MaxPage = int.MaxValue / MaxPageSize;
+
     [McpServerTool(Name = "list_my_courses", Title = "List my courses", ReadOnly = true, Idempotent = true, Destructive = false)]
     [Description("Lists the courses you created (every course for admins), newest first.")]
     public async Task<CourseListResponse> ListMyCoursesAsync(
@@ -21,6 +24,8 @@ public sealed class CourseReadTools(ICourseContentAuthoringService authoring, IM
     {
         page = Math.Max(page, 1);
         pageSize = Math.Clamp(pageSize, 1, MaxPageSize);
+        if (page > MaxPage)
+            throw new ModelContextProtocol.McpException($"page must be at most {MaxPage}.");
 
         var result = await CourseToolErrors.RunAsync<PagedCoursesDto>(
             async () => await authoring.ListCoursesAsync(page, pageSize, currentUser.UserId, currentUser.IsAdmin),

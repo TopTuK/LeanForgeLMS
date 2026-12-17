@@ -148,6 +148,8 @@ services:
     build:
       context: .
       dockerfile: LF.WebApi/Dockerfile
+      args:
+        VITE_MCP_RESOURCE_URL: "http://localhost:${MCP_HOST_PORT:-8082}/mcp"
     restart: unless-stopped
     networks:
       - leanforge-public     # internet access for PmiAuth/GoogleAuth/YandexAuth/VkIdAuth OIDC

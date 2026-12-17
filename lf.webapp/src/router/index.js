@@ -522,6 +522,12 @@ router.beforeEach(async (to, from) => {
         // Allow access to routes that don't require auth
         if (to.meta.requiresAuth) {
             console.log('Router::beforeEach: route requires auth. Block navigation')
+            // Login only carries an OAuth flow forward through returnUrl, and only to the authorize endpoint.
+            if (to.name === 'OAuthConsent') {
+                const queryStart = to.fullPath.indexOf('?')
+                const query = queryStart >= 0 ? to.fullPath.slice(queryStart) : ''
+                return { name: 'Login', query: { returnUrl: `/connect/authorize${query}` } }
+            }
             return {
                 name: 'Login',
                 query: { redirectTo: encodeURIComponent(to.fullPath) }

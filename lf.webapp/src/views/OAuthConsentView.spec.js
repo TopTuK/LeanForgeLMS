@@ -65,6 +65,28 @@ describe('OAuthConsentView', () => {
     );
   });
 
+  it('sends a signed-out user to login and back into the same authorize request', async () => {
+    fetchConsent.mockRejectedValue({ response: { status: 401 } });
+    renderComponent(OAuthConsentView);
+
+    await vi.waitFor(() => expect(window.location.assign).toHaveBeenCalledWith(
+      `/login?returnUrl=${encodeURIComponent(`/connect/authorize?${new URLSearchParams(AUTHORIZE_QUERY)}`)}`,
+    ));
+  });
+
+  it('sends the user to login when the session expires before Allow', async () => {
+    grantConsent.mockRejectedValue({ response: { status: 401 } });
+    const user = userEvent.setup();
+    const { findByRole, queryByRole } = renderComponent(OAuthConsentView);
+
+    await user.click(await findByRole('button', { name: 'Allow' }));
+
+    expect(window.location.assign).toHaveBeenCalledWith(
+      `/login?returnUrl=${encodeURIComponent(`/connect/authorize?${new URLSearchParams(AUTHORIZE_QUERY)}`)}`,
+    );
+    expect(queryByRole('alert')).not.toBeInTheDocument();
+  });
+
   it('shows an error when the client is unknown', async () => {
     fetchConsent.mockRejectedValue(new Error('404'));
     const { findByRole } = renderComponent(OAuthConsentView);

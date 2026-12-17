@@ -31,6 +31,8 @@ public class OAuthModelsValidatorTests
     [InlineData("data:text/html,hi")]
     [InlineData("file:///etc/passwd")]
     [InlineData("/relative/callback")]
+    [InlineData("http://127.0.0.1:33418/callback?iss=https%3A%2F%2Fevil.example")]
+    [InlineData("cursor://anysphere.cursor-retrieval/oauth/callback?a=1&iss=x")]
     [InlineData("")]
     [InlineData(null)]
     public void IsAllowedRedirectUri_RejectsUnsafeTargets(string? uri)
@@ -52,6 +54,17 @@ public class OAuthModelsValidatorTests
         var result = new OAuthClientRegistrationRequestValidator().Validate(Registration(redirectUris: []));
 
         Assert.Contains(result.Errors, e => e.PropertyName == nameof(OAuthClientRegistrationRequest.RedirectUris));
+    }
+
+    [Fact]
+    public void Validator_MissingRedirectUris_FailsInsteadOfThrowing()
+    {
+        var request = new OAuthClientRegistrationRequest(null, "Claude", null, null, null, null);
+
+        var result = new OAuthClientRegistrationRequestValidator().Validate(request);
+
+        var error = Assert.Single(result.Errors);
+        Assert.Equal(nameof(OAuthClientRegistrationRequest.RedirectUris), error.PropertyName);
     }
 
     [Fact]

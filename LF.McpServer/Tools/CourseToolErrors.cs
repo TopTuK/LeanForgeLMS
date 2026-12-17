@@ -18,12 +18,6 @@ internal static partial class CourseToolErrors
         {
             throw new McpException("You can only edit courses you created.");
         }
-        catch (LessonPartsRejectedException ex)
-        {
-            throw new McpException(
-                $"Lesson {ex.LessonId} was created, but its parts were rejected: {Clean(ex.Message)} " +
-                $"Fix the parts and call replace_lesson_parts with lessonId {ex.LessonId}; do not add the lesson again.");
-        }
         catch (ArgumentException ex)
         {
             throw new McpException(Clean(ex.Message));

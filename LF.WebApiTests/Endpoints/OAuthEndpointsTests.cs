@@ -147,6 +147,18 @@ public class OAuthEndpointsTests
     }
 
     [Fact]
+    public async Task Authorize_DenyWithAnEarlierApproval_StillReturnsAccessDenied()
+    {
+        var request = Request();
+        request["lf_consent"] = "denied";
+        var context = CreateContext(request, "", new() { [JwtBearerDefaults.AuthenticationScheme] = Session(Author.Id) });
+
+        var result = await AuthorizeAsync(context, new FakeConsentStore("auth-1"), Author);
+
+        Assert.Equal(Errors.AccessDenied, ErrorOf(result));
+    }
+
+    [Fact]
     public async Task Authorize_WithoutConsentAndPromptNone_ReturnsConsentRequired()
     {
         var context = CreateContext(Request(prompt: "none"), "", new() { [JwtBearerDefaults.AuthenticationScheme] = Session(Author.Id) });

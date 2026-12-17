@@ -49,12 +49,13 @@ public sealed class OAuthClientRegistrationRequestValidator : AbstractValidator<
     public OAuthClientRegistrationRequestValidator()
     {
         RuleFor(x => x.RedirectUris)
+            .Cascade(CascadeMode.Stop)
             .NotEmpty().WithMessage("At least one redirect URI is required.")
             .Must(uris => uris!.Count <= MaxRedirectUris).WithMessage($"At most {MaxRedirectUris} redirect URIs are allowed.");
 
         RuleForEach(x => x.RedirectUris)
             .Must(IsAllowedRedirectUri)
-            .WithMessage("Redirect URI '{PropertyValue}' must be https, http on a loopback host, or a private-use app scheme, without a fragment.");
+            .WithMessage("Redirect URI '{PropertyValue}' must be https, http on a loopback host, or a private-use app scheme, without a fragment or an 'iss' query parameter.");
 
         RuleFor(x => x.ClientName).MaximumLength(MaxClientNameLength);
 
@@ -80,7 +81,7 @@ public sealed class OAuthClientRegistrationRequestValidator : AbstractValidator<
 
     public static bool IsAllowedRedirectUri(string? value)
     {
-        if (!Uri.TryCreate(value, UriKind.Absolute, out var uri) || !string.IsNullOrEmpty(uri.Fragment))
+        if (!Uri.TryCreate(value, UriKind.Absolute, out var uri) || !string.IsNullOrEmpty(uri.Fragment) || HasIssuerParameter(uri))
             return false;
 
         if (uri.Scheme == Uri.UriSchemeHttps)
@@ -92,6 +93,10 @@ public sealed class OAuthClientRegistrationRequestValidator : AbstractValidator<
         // Native clients (e.g. cursor://, vscode://) use private-use schemes (RFC 8252, section 7.1).
         return !BlockedSchemes.Contains(uri.Scheme);
     }
+
+    // OpenIddict refuses to store such a URI (RFC 9207 reserves iss for the response), which would surface as a 500.
+    private static bool HasIssuerParameter(Uri uri) =>
+        Microsoft.AspNetCore.WebUtilities.QueryHelpers.ParseQuery(uri.Query).ContainsKey("iss");
 
     public static IReadOnlyList<string> ParseScopes(string? scope) =>
         string.IsNullOrWhiteSpace(scope) ? [] : scope.Split(' ', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);

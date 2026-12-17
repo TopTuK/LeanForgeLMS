@@ -412,9 +412,11 @@ URL. Refresh tokens and authorization codes stay encrypted.
 `append_lesson_parts`. A tool the token's scopes do not allow is hidden. The author can
 edit courses they created; an admin can edit any course. New images, video, audio and files
 cannot be uploaded over MCP — those parts can only reuse storage objects `get_lesson`
-already returns. `add_lesson` creates the lesson and then writes its parts as two gRPC
-calls; if the parts are rejected, the error names the lesson that already exists so the
-client fixes it with `replace_lesson_parts`.
+already returns. `LF.CourseService` enforces that for every part write: a non-admin may only
+reference media they uploaded or media the course already uses. `add_lesson` creates the
+lesson with its parts in one save (`AddLessonWithParts`), so rejected parts leave nothing
+behind. `append_lesson_parts` appends on the server (`AppendLessonParts`), so two concurrent
+appends both keep their parts, and `update_lesson` changes only the title and preview flag.
 
 **Sign-in and consent.**
 
@@ -446,8 +448,9 @@ certificate. In Docker the public issuer is not reachable from the MCP container
 onto the internal network and forwards the issuer's scheme. Outside Development the API
 refuses plain HTTP unless `X-Forwarded-Proto` says https or `OAuthServer:AllowInsecureHttp`
 is set (local `docker-compose.yml` only). Production signs with two PFX files
-(signing and encryption); without them the keys are ephemeral and every restart signs
-clients out.
+(signing and encryption). If a path setting is blank, the keys are ephemeral and every
+restart signs clients out; if a path is set but the file is missing or unreadable, the API
+fails at startup instead.
 
 ## Course, category & enrollment domain
 

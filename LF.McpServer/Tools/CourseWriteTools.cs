@@ -44,7 +44,7 @@ public sealed class CourseWriteTools(ICourseContentAuthoringService authoring, I
     }
 
     [McpServerTool(Name = "add_lesson", Title = "Add lesson", Destructive = false, Idempotent = false)]
-    [Description("Adds a lesson at the end of a chapter, with its parts. If the parts are rejected the lesson still exists; the error names its id so you can fix it with replace_lesson_parts.")]
+    [Description("Adds a lesson at the end of a chapter, with its parts, in one save. If any part is rejected nothing is created, so fix the parts and call add_lesson again.")]
     public async Task<LessonWriteResponse> AddLessonAsync(
         [Description("The course id.")] int courseId,
         [Description("The chapter id.")] int chapterId,
@@ -70,12 +70,8 @@ public sealed class CourseWriteTools(ICourseContentAuthoringService authoring, I
         [Description("Lesson title.")] string title,
         [Description("Whether visitors can open this lesson before enrolling.")] bool includeInPreview = false)
     {
-        var current = CourseToolMapping.FindLesson(await GetCourseAsync(courseId), lessonId)
-            ?? throw new McpException($"Lesson {lessonId} was not found in course {courseId}.");
-        var dto = new UpdateLessonDto { Title = title, Content = current.Content, IncludeInPreview = includeInPreview };
-
         var course = await CourseToolErrors.RunAsync(
-            () => authoring.UpdateLessonAsync(courseId, chapterId, lessonId, dto, currentUser.UserId, currentUser.IsAdmin),
+            () => authoring.UpdateLessonDetailsAsync(courseId, chapterId, lessonId, title, includeInPreview, currentUser.UserId, currentUser.IsAdmin),
             $"Lesson {lessonId} was not found in chapter {chapterId}.");
         return ToWriteResponse(course, lessonId);
     }
@@ -86,8 +82,12 @@ public sealed class CourseWriteTools(ICourseContentAuthoringService authoring, I
         [Description("The course id.")] int courseId,
         [Description("The chapter id.")] int chapterId,
         [Description("The lesson id.")] int lessonId,
-        [Description("The complete new list of parts, in order. See get_lesson_part_schema.")] IReadOnlyList<McpLessonPart> parts)
+        [Description("The complete new list of parts, in order. An empty list deletes every part. See get_lesson_part_schema.")] IReadOnlyList<McpLessonPart>? parts)
     {
+        // The binder does not enforce the schema's non-null rule, and treating null as [] would wipe the lesson.
+        if (parts is null)
+            throw new McpException("parts is required. Send [] to delete every part.");
+
         var inputs = LessonPartInputMapper.ToDtos(parts);
         var course = await CourseToolErrors.RunAsync(
             () => authoring.ReplaceLessonPartsAsync(courseId, chapterId, lessonId, inputs, currentUser.UserId, currentUser.IsAdmin),
@@ -101,7 +101,7 @@ public sealed class CourseWriteTools(ICourseContentAuthoringService authoring, I
         [Description("The course id.")] int courseId,
         [Description("The chapter id.")] int chapterId,
         [Description("The lesson id.")] int lessonId,
-        [Description("The parts to add, in order. See get_lesson_part_schema.")] IReadOnlyList<McpLessonPart> parts)
+        [Description("The parts to add, in order. See get_lesson_part_schema.")] IReadOnlyList<McpLessonPart>? parts)
     {
         var inputs = LessonPartInputMapper.ToDtos(parts);
         if (inputs.Count == 0)
