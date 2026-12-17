@@ -77,7 +77,37 @@ The deploy workflow builds `ghcr.io/toptuk/leanforgelms/mcpserver` and `docker-c
    - `OAuthServer__McpResourceUrl` = `https://mcp.lms.s-sidorov.ru/mcp`
    - `Mcp__Issuer` and `Mcp__ResourceUrl` repeat those two values.
    - `Mcp__IssuerBackchannelUrl` = `http://lf-webapi:8080`
-3. Create signing certificates and mount them. Put the PFX files in `./oauth-keys` on the server (the compose file mounts that directory read-only at `/app/oauth-keys`) and set in `.env`:
+3. Create two certificates and mount them. These are not the site's TLS certificate (nginx-proxy already has that). OpenIddict uses one certificate to sign access tokens and a second to encrypt refresh tokens and authorization codes. Both must be PKCS#12 (`.pfx`) files that contain the private key. Self-signed is enough: browsers never see them. Aspire and `dotnet run` in Development generate their own dev certificates, so this step is for Docker and production only.
+
+   Both paths have to be set. If either file is missing, the API falls back to keys that disappear on every restart and every connected client is signed out. Replacing either file later has the same effect, so keep a copy of the PFX files somewhere safe and do not commit them.
+
+   On the server (or any machine with OpenSSL), from an empty directory:
+
+```bash
+openssl req -x509 -newkey rsa:2048 -keyout signing.key -out signing.crt -days 730 -nodes \
+  -subj "/CN=LeanForge MCP signing" -addext "keyUsage=digitalSignature"
+openssl pkcs12 -export -out signing.pfx -inkey signing.key -in signing.crt
+
+openssl req -x509 -newkey rsa:2048 -keyout encryption.key -out encryption.crt -days 730 -nodes \
+  -subj "/CN=LeanForge MCP encryption" -addext "keyUsage=keyEncipherment"
+openssl pkcs12 -export -out encryption.pfx -inkey encryption.key -in encryption.crt
+
+rm signing.key signing.crt encryption.key encryption.crt
+```
+
+   `openssl pkcs12 -export` asks for an export password. That password is what goes in `.env` below; the two files can use different passwords.
+
+   On Windows, PowerShell can write the same two files. The passwords you type are the ones `.env` must repeat:
+
+```powershell
+New-Item -ItemType Directory -Force oauth-keys | Out-Null
+$signing = New-SelfSignedCertificate -Subject "CN=LeanForge MCP signing" -CertStoreLocation "Cert:\CurrentUser\My" -KeyAlgorithm RSA -KeyLength 2048 -KeyExportPolicy Exportable -KeyUsage DigitalSignature -NotAfter (Get-Date).AddYears(2)
+$encryption = New-SelfSignedCertificate -Subject "CN=LeanForge MCP encryption" -CertStoreLocation "Cert:\CurrentUser\My" -KeyAlgorithm RSA -KeyLength 2048 -KeyExportPolicy Exportable -KeyUsage KeyEncipherment -NotAfter (Get-Date).AddYears(2)
+Export-PfxCertificate -Cert $signing -FilePath .\oauth-keys\signing.pfx -Password (Read-Host "Signing PFX password" -AsSecureString)
+Export-PfxCertificate -Cert $encryption -FilePath .\oauth-keys\encryption.pfx -Password (Read-Host "Encryption PFX password" -AsSecureString)
+```
+
+   Copy `signing.pfx` and `encryption.pfx` into `./oauth-keys` next to `docker-compose.production.yml` on the server. That directory is mounted read-only at `/app/oauth-keys`. Set in `.env`:
 
 ```bash
 OAuthServer__SigningCertificatePath=/app/oauth-keys/signing.pfx
@@ -85,8 +115,6 @@ OAuthServer__SigningCertificatePassword=...
 OAuthServer__EncryptionCertificatePath=/app/oauth-keys/encryption.pfx
 OAuthServer__EncryptionCertificatePassword=...
 ```
-
-Without those files the API signs tokens with keys that disappear on every restart, and every connected client is signed out.
 
 4. Deploy as usual (`DeploymentGuide.md`). `LF.IdentityService` applies the OpenIddict migration on startup.
 5. Authors connect to `https://mcp.lms.s-sidorov.ru/mcp`. The same address is shown on `/mcp/connect`.
