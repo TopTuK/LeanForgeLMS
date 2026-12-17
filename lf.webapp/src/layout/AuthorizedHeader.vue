@@ -136,6 +136,13 @@ function go(name) {
           >{{ unreadQuestionBadge }}</span>
         </router-link>
         <router-link
+          v-if="authStore.canViewTeachingCourses"
+          :to="{ name: 'McpConnect' }"
+          class="text-sm font-medium text-ink-muted transition hover:text-ink"
+        >
+          {{ $t('nav.mcp') }}
+        </router-link>
+        <router-link
           v-if="authStore.isAdmin"
           :to="{ name: 'AdminUsers' }"
           class="text-sm font-medium text-ink-muted transition hover:text-ink"
@@ -251,6 +258,14 @@ function go(name) {
         >
           {{ displayName || $t('nav.profile') }}
         </button>
+        <router-link
+          v-if="authStore.canViewTeachingCourses"
+          :to="{ name: 'McpConnect' }"
+          class="rounded-md px-2 py-2 text-left text-sm font-medium text-ink-muted hover:bg-surface-900 hover:text-ink"
+          @click="closeMobile"
+        >
+          {{ $t('nav.mcp') }}
+        </router-link>
         <button
           v-if="authStore.isAdmin"
           type="button"

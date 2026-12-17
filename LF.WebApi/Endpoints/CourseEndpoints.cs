@@ -419,7 +419,7 @@ public sealed class CourseEndpoints : IEndpointGroup
             if (!validation.IsValid) return TypedResults.ValidationProblem(validation.ToDictionary());
 
             var isAdmin = user.IsInRole(nameof(UserRole.Admin));
-            var dto = new UpdateLessonDto { Title = request.Title, Content = request.Content, IncludeInPreview = request.IncludeInPreview };
+            var dto = new UpdateLessonDto { Title = request.Title, Content = request.Content ?? string.Empty, IncludeInPreview = request.IncludeInPreview };
 
             try
             {

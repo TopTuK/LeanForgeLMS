@@ -105,6 +105,8 @@ jobs:
         with:
           context: .
           file: ./LF.WebApi/Dockerfile
+          build-args: |
+            VITE_MCP_RESOURCE_URL=https://${{ vars.MCP_VIRTUAL_HOST || 'mcp.lms.s-sidorov.ru' }}/mcp
           push: true
           tags: |
             ${{ env.IMAGE_PREFIX }}/webapi:latest
@@ -159,6 +161,18 @@ jobs:
             ${{ env.IMAGE_PREFIX }}/notificationservice:${{ github.sha }}
           cache-from: type=gha,scope=notificationservice
           cache-to: type=gha,mode=max,scope=notificationservice
+
+      - name: Build and push lf-mcpserver
+        uses: docker/build-push-action@v7
+        with:
+          context: .
+          file: ./LF.McpServer/Dockerfile
+          push: true
+          tags: |
+            ${{ env.IMAGE_PREFIX }}/mcpserver:latest
+            ${{ env.IMAGE_PREFIX }}/mcpserver:${{ github.sha }}
+          cache-from: type=gha,scope=mcpserver
+          cache-to: type=gha,mode=max,scope=mcpserver
 
   deploy:
     name: Deploy to PROD

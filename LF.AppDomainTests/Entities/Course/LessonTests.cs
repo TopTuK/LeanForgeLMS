@@ -60,4 +60,29 @@ public class LessonTests
         // Act & Assert
         Assert.Throws<ArgumentException>(() => lesson.Rename(""));
     }
+
+    [Fact]
+    public void AppendParts_KeepsExistingPartsAndNumbersTheNewOnesAfterThem()
+    {
+        var lesson = CreateLesson();
+        lesson.ReplaceParts([new LessonPartInput(LF.AppDomain.Models.Course.Enums.LessonPartType.Text, "<p>A</p>", null)]);
+        var first = lesson.Parts.Single();
+
+        lesson.AppendParts([
+            new LessonPartInput(LF.AppDomain.Models.Course.Enums.LessonPartType.Text, "<p>B</p>", null),
+            new LessonPartInput(LF.AppDomain.Models.Course.Enums.LessonPartType.Text, "<p>C</p>", null),
+        ]);
+
+        Assert.Same(first, lesson.Parts[0]);
+        Assert.Equal([1, 2, 3], lesson.Parts.Select(p => p.SortOrder));
+        Assert.Equal(["<p>A</p>", "<p>B</p>", "<p>C</p>"], lesson.Parts.Select(p => p.Html));
+    }
+
+    [Fact]
+    public void AppendParts_EmptyList_Throws()
+    {
+        var lesson = CreateLesson();
+
+        Assert.Throws<ArgumentException>(() => lesson.AppendParts([]));
+    }
 }

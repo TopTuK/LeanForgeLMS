@@ -5,6 +5,7 @@ using LF.AppDomain.Models.User.Enums;
 using LF.Application;
 using LF.Application.Common.Interfaces;
 using LF.Infrastructure;
+using LF.WebApi.Auth;
 using LF.WebApi.Common;
 using LF.WebApi.Endpoints;
 using LF.WebApi.Hubs;
@@ -461,6 +462,10 @@ try
         .AddPolicy("AdminOnly", policy => policy.RequireClaim(ClaimTypes.Role, nameof(UserRole.Admin)))
         .AddPolicy("CourseCreatorOrAdmin", policy => policy.RequireClaim(ClaimTypes.Role, nameof(UserRole.Instructor), nameof(UserRole.CourseCreator), nameof(UserRole.Admin)));
 
+    // OAuth 2.1 authorization server for LF.McpServer's MCP clients — an extra scheme alongside the ones above.
+    builder.Services.AddOAuthServer(configuration, builder.Environment);
+    builder.Services.AddOAuthRegistrationRateLimiter(configuration);
+
     // Configure application services
     ConfigureServices(builder.Services, configuration);
 
@@ -512,6 +517,7 @@ try
     // https://habr.com/ru/articles/468401/
     app.UseAuthentication();
     app.UseAuthorization();
+    app.UseRateLimiter();
 
     MapEndpointGroups(app);
 

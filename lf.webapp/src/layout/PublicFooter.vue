@@ -13,6 +13,7 @@ const legalLinks = [
   { key: 'footer.privacy' },
   { key: 'footer.offer', to: { name: 'Offer' } },
   { key: 'footer.cookies', to: { name: 'Cookies' } },
+  { key: 'footer.mcp', to: { name: 'McpInfo' } },
 ];
 </script>
 

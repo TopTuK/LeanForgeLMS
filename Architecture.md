@@ -6,16 +6,19 @@ anti-patterns, see [`CLAUDE.md`](./CLAUDE.md).
 
 ## Overview
 
-Lean Forge LMS runs as **five independently deployable ASP.NET Core processes** plus a Vue 3
+Lean Forge LMS runs as **six independently deployable ASP.NET Core processes** plus a Vue 3
 single-page app, backed by one PostgreSQL database and one MinIO object store:
 
-- **`LF.WebApi`** — the only public-facing process. Hosts the SPA, the authentication
-  pipeline (MVC controllers), the Minimal API surface and the group-chat SignalR hub. Acts as a
-  BFF / gateway.
+- **`LF.WebApi`** — the public API and SPA host. Hosts the authentication pipeline (MVC
+  controllers), the Minimal API surface, the group-chat SignalR hub, and the OAuth
+  authorization server that issues tokens for MCP clients. Acts as a BFF / gateway.
 - **`LF.IdentityService`**, **`LF.CourseService`**, **`LF.PaymentService`** — internal
   gRPC-only services, each the single owner of one slice of the domain.
 - **`LF.NotificationService`** — a background worker with no public API. It delivers the email
   outbox over SMTP and builds course-update digests on Quartz.NET schedules.
+- **`LF.McpServer`** — a public MCP endpoint for course authors. It validates the tokens
+  `LF.WebApi` issues and edits courses only by calling `LF.CourseService`. It has no database
+  and no object storage. See [MCP course authoring](#mcp-course-authoring).
 
 Stack: **.NET 10 / C# 14**, EF Core + Npgsql, gRPC for inter-service calls, SignalR for live
 chat, MinIO for blobs, Robokassa for payments, MailKit + Quartz.NET for email, Unleash for
@@ -50,8 +53,12 @@ strictly inward (`Domain ← Application ← Infrastructure ← Api`).
   (MailKit), and `CourseUpdateDigestJob` turns pending lesson changes into one digest email
   per course. It needs SMTP and Unleash egress, so it is the one internal service that also
   sits on the public network.
-- **PostgreSQL** (`leanforge`) — one database, shared by all five hosts; each host only
-  ever touches the tables it owns.
+- **`LF.McpServer`** — public MCP host (`POST /mcp`, stateless Streamable HTTP). Course
+  authors connect Claude, Cursor or VS Code; the client signs in through `LF.WebApi`'s
+  OpenIddict server. The host validates the resulting JWT locally and calls
+  `LF.CourseService` over gRPC. It does not register `AppDbContext`, MinIO or Unleash.
+- **PostgreSQL** (`leanforge`) — one database, shared by the five hosts that touch it
+  (`LF.McpServer` is not one of them); each of those hosts only ever touches the tables it owns.
 - **MinIO** — S3-compatible object storage, reachable only from `LF.WebApi`, never from the
   browser. Two buckets: `avatars` (user avatars) and `storage` (course cover images,
   lesson media — image / video / audio / file blocks — and news images).
@@ -68,7 +75,8 @@ graph LR
     Smtp["SMTP server"]
 
     subgraph Public["Public network"]
-        WebApi["LF.WebApi<br/>MVC auth + Minimal API + SignalR hub<br/>JWT / Cookie / OIDC / OAuth"]
+        WebApi["LF.WebApi<br/>MVC auth + Minimal API + SignalR hub<br/>JWT / Cookie / OIDC / OAuth + OpenIddict"]
+        Mcp["LF.McpServer<br/>MCP /mcp<br/>(also on the internal network)"]
         NotificationSvc["LF.NotificationService<br/>Quartz jobs: email dispatch + digests<br/>(also on the internal network)"]
     end
 
@@ -80,7 +88,13 @@ graph LR
         Minio[("MinIO<br/>avatars + storage buckets")]
     end
 
+    McpClient["MCP client<br/>Claude, Cursor, VS Code"]
+
     Browser -- "HTTPS / JSON (JWT in HttpOnly cookie)" --> WebApi
+    McpClient -- "HTTPS: /mcp, OAuth code + PKCE" --> Mcp
+    McpClient -- "browser sign-in and consent" --> WebApi
+    Mcp -- "gRPC: course_service.proto" --> CourseSvc
+    Mcp -- "discovery document + JWKS" --> WebApi
     Browser -- "WebSocket: /hubs/group-chat (same cookie)" --> WebApi
     Browser -- "redirect to hosted checkout" --> Robokassa
     Robokassa -- "ResultURL webhook (signed)" --> WebApi
@@ -112,7 +126,8 @@ webhook lands on `LF.WebApi`, which calls `LF.PaymentService` (verify signature,
 order) and then `LF.CourseService` (`ConfirmEnrollmentPayment` — activate the enrollment,
 redeem the promo code); both calls are idempotent, so a webhook retry is safe.
 `LF.NotificationService` needs no contract at all: it communicates through the database (the
-email outbox and the pending-change table).
+email outbox and the pending-change table). `LF.McpServer` is the other way round: it has no
+database, and every tool is a synchronous `course_service.proto` call.
 
 ### The direct-DB exceptions
 
@@ -154,7 +169,7 @@ graph BT
     Domain["LF.AppDomain<br/>(Domain)<br/>zero project references"]
     App["LF.Application<br/>(Application)"]
     Infra["LF.Infrastructure<br/>(Infrastructure)"]
-    Hosts["Api hosts<br/>LF.WebApi · LF.IdentityService · LF.CourseService<br/>LF.PaymentService · LF.NotificationService"]
+    Hosts["Api hosts<br/>LF.WebApi · LF.McpServer · LF.IdentityService<br/>LF.CourseService · LF.PaymentService · LF.NotificationService"]
 
     App --> Domain
     Infra --> App
@@ -169,7 +184,7 @@ graph BT
 | Domain | `LF.AppDomain` | Entities with behavior: users (`DbUser`); courses (`Course`, `Chapter`, `Lesson`, `LessonPart`, `LessonPartFile`, `Category`, `Enrollment`, `QuizQuestion`, `QuizOption`, `QuizAttempt`, `PromoCode`, `CourseInstructor`, `CourseContentChange`); payments (`PaymentOrder`, `CoursePayment`); storage (`StorageObject`); news (`NewsPost`, `NewsImage`, `NewsReadMarker`); Q&A (`LessonQuestion`, `LessonQuestionMessage`, `LessonQuestionReadMarker`); groups (`StudentGroup`, `StudentGroupMember`, `Lecture`, `LectureGroup`, `GroupChatMessage`, `GroupChatReadMarker`); email (`EmailMessage`). Enums: `UserRole`, `CoursePricingType`, `CourseEnrollmentMode`, `EnrollmentStatus`, `LessonPartType`, `QuestionType`, `PromoCodeDiscountType`, `CourseCoverType`, `CourseCoverColor`, `CourseContentChangeKind`, `PaymentOrderStatus`, `StorageObjectType`, `FileType`, `NewsVisibility`, `LessonQuestionStatus`, `QuestionAuthorRole`, `EmailMessageStatus`; plus the `UserLanguage` value helper. Zero project or framework references by design. |
 | Application | `LF.Application` | Use-case services, DTOs, Mapster mapping configs, email templates (`Templates/Email`, embedded resources), and the abstractions Infrastructure or a host implements (`IAppDbContext`, `IFileStorageService`, `IFeatureFlagService`, `IPaymentGateway`, `IHtmlSanitizer`, `IEmailSender`, `IGroupChatNotifier`, `IGrpcIdentityService`, `IGrpcCourseService`, `IGrpcEnrollmentService`, `IGrpcPromoCodeService`, `IGrpcPaymentService`, `IStorageRepository`). No mediator/dispatcher library — endpoints call these services directly. |
 | Infrastructure | `LF.Infrastructure` | EF Core (`AppDbContext`, Npgsql, one `IEntityTypeConfiguration` per entity, migrations), the gRPC clients to the three internal services, the MinIO-backed `IFileStorageService` (two keyed buckets), the Robokassa-backed `IPaymentGateway`, the Ganss-backed `IHtmlSanitizer`, the Unleash-backed `IFeatureFlagService`, the MailKit-backed `IEmailSender`, `StorageRepository` (the one deliberate repository), and `DatabaseInitializer` (migrations + seeding + backfill). Split into narrow DI extensions so each host wires only what it needs. |
-| Api | `LF.WebApi`, `LF.IdentityService`, `LF.CourseService`, `LF.PaymentService`, `LF.NotificationService` | Host projects. `LF.WebApi` is ASP.NET Core MVC (auth controllers) + Minimal API (`IEndpointGroup`, auto-discovered) + the SignalR hub (whose `SignalRGroupChatNotifier` implements `IGroupChatNotifier`) — the only public-facing process. Three are bare gRPC hosts, internal-only. `LF.NotificationService` hosts the Quartz.NET jobs. |
+| Api | `LF.WebApi`, `LF.McpServer`, `LF.IdentityService`, `LF.CourseService`, `LF.PaymentService`, `LF.NotificationService` | Host projects. `LF.WebApi` is ASP.NET Core MVC (auth controllers) + Minimal API (`IEndpointGroup`, auto-discovered) + the SignalR hub (whose `SignalRGroupChatNotifier` implements `IGroupChatNotifier`) + the OpenIddict authorization server. `LF.McpServer` is the public MCP endpoint. Three are bare gRPC hosts, internal-only. `LF.NotificationService` hosts the Quartz.NET jobs. |
 
 **Use-case services, per host.** `LF.Application`'s DI is split by host, not one
 `AddApplication()` — ASP.NET Core validates the whole DI graph at `Build()`, so a single
@@ -183,6 +198,7 @@ umbrella registration would crash whichever host doesn't have all the dependenci
 | `AddCourseApplication()` | `LF.CourseService` | `CourseService`, `EnrollmentService`, `PromoCodeService`, `EnrollmentNotifier`, `CourseChangeTracker`, `EmailTemplateRenderer`, `GanssHtmlSanitizer`, `TimeProvider.System` (the host binds `AppUrlOptions` for email links) |
 | `AddPaymentApplication()` | `LF.PaymentService` | `PaymentOrderService`, `TimeProvider.System` |
 | `AddNotificationApplication()` | `LF.NotificationService` | `EmailDispatchService`, `CourseUpdateDigestService`, `EmailTemplateRenderer`, `TimeProvider.System` (the host binds `AppUrlOptions`) |
+| `AddCourseAuthoringApplication()` | `LF.McpServer` | `CourseContentAuthoringService` (gRPC only — the MinIO-backed `CourseAuthoringService` stays in `LF.WebApi`) |
 
 `LF.Infrastructure` mirrors the split: `AddInfrastructureDatabase` (`AppDbContext` +
 `IAppDbContext` + `StorageRepository` + `DefaultAdmins` config, all five hosts),
@@ -191,13 +207,15 @@ promo gRPC clients), `AddInfrastructurePaymentGrpcClient`, `AddInfrastructureRob
 `AddInfrastructureFileStorage` (both MinIO buckets + `MinioBucketInitializer`),
 `AddInfrastructureFeatureFlags` (Unleash client; `LF.WebApi` and `LF.NotificationService`),
 `AddInfrastructureEmail` (`SmtpOptions` + `MailKitEmailSender`; reports whether SMTP is
-configured).
+configured), `AddInfrastructureOpenIddictStores` (the `LFOAuth*` tables; `LF.WebApi` chains
+its server configuration onto the builder).
 
 **One intentional deviation from textbook Clean Architecture:**
 
-- **`AppDbContext` is registered in all five hosts**, but each only touches the tables it
-  owns (`Users` / the course domain / `PaymentOrders` / the direct-DB tables / the email
-  outbox and pending digests). Enforced by convention.
+- **`AppDbContext` is registered in all five hosts that use the database**, but each only
+  touches the tables it owns (`Users` / the course domain / `PaymentOrders` / the direct-DB
+  tables / the email outbox and pending digests). `LF.McpServer` does not register it.
+  Enforced by convention.
 
 ## Runtime & cross-cutting concerns
 
@@ -214,7 +232,7 @@ by all five backend hosts via `builder.AddServiceDefaults()`.
   (InvalidArgument / NotFound / AlreadyExists / PermissionDenied / FailedPrecondition /
   Unauthenticated) → `Warning`, any other non-zero status → `Error`. Health/liveness polling
   is demoted to `Verbose`.
-- **Error monitoring — Sentry.** Wired once in `ServiceDefaults` for all five hosts (errors
+- **Error monitoring — Sentry.** Wired once in `ServiceDefaults` for every host (errors
   + light performance tracing: 100% sampled in Development, 10% otherwise). Enabled only when
   the `SENTRY_DSN` environment variable is set; the SDK stays dormant otherwise.
 - **Telemetry — OpenTelemetry.** Traces (ASP.NET Core + HttpClient, health paths filtered
@@ -371,6 +389,68 @@ No UI; hit it directly.
   deploy fails closed.
 - The `DevAuth` persona config exists only in `appsettings.Development.json`, never in
   `appsettings.json` or `docker-compose.yml`.
+
+## MCP course authoring
+
+Course authors (Instructor, Course creator, Admin) can read and edit their courses from an
+MCP client — Claude, Cursor or VS Code — without a shared API key. Setup steps for operators
+are in [`mcp.md`](./mcp.md); the SPA explains it at `/mcp` and walks an author through
+connecting at `/mcp/connect`.
+
+**Two processes, one extra auth scheme.** `LF.WebApi` runs an OpenIddict 7 authorization
+server beside the existing JWT/Cookie/OIDC schemes. Those schemes are unchanged: OpenIddict
+is its own authentication scheme, used only by `/connect/authorize` and `/connect/token`.
+`LF.McpServer` is the resource server. It validates access tokens locally from the
+authorization server's discovery document and JWKS, so it needs no database and no shared
+secret. Access tokens are signed JWTs (encryption is off for them) whose `aud` is the MCP
+URL. Refresh tokens and authorization codes stay encrypted.
+
+**What a client can do.** Scopes are `courses:read` and `courses:write`, plus
+`offline_access` for refresh tokens. Read tools: `list_my_courses`, `get_course`,
+`get_lesson`, `list_categories`, `get_lesson_part_schema`. Write tools: `add_chapter`,
+`rename_chapter`, `add_lesson`, `update_lesson`, `replace_lesson_parts`,
+`append_lesson_parts`. A tool the token's scopes do not allow is hidden. The author can
+edit courses they created; an admin can edit any course. New images, video, audio and files
+cannot be uploaded over MCP — those parts can only reuse storage objects `get_lesson`
+already returns. `LF.CourseService` enforces that for every part write: a non-admin may only
+reference media they uploaded or media the course already uses. `add_lesson` creates the
+lesson with its parts in one save (`AddLessonWithParts`), so rejected parts leave nothing
+behind. `append_lesson_parts` appends on the server (`AppendLessonParts`), so two concurrent
+appends both keep their parts, and `update_lesson` changes only the title and preview flag.
+
+**Sign-in and consent.**
+
+1. The client starts authorization code + PKCE (S256 only) against `LF.WebApi`, with the
+   MCP URL as the resource (RFC 8707). Public clients register themselves at
+   `POST /connect/register` (anonymous, rate-limited per IP). Redirect URIs must be https,
+   http on a loopback address, or a private-use scheme such as `cursor://`.
+2. `/connect/authorize` authenticates the LMS session cookie. Signed out, the browser goes
+   to `/login?returnUrl=/connect/authorize?...` (`OAuthReturnUrl` accepts only that path).
+   The role is read again from `LF.IdentityService`, not from the session JWT.
+3. Without a stored consent, the SPA shows `/oauth/consent`. Allowing it stores a permanent
+   OpenIddict authorization (`POST /api/oauth/consent`) and the browser returns to
+   `/connect/authorize`. The consent is not a form post: the production CSP's
+   `form-action 'self'` would block the redirect back to the client.
+4. The authorization code is redeemed at `/connect/token`. The author role is checked again
+   on every token and refresh exchange, so a demoted user loses MCP access at the next
+   refresh.
+
+**Where the data lives.** Registered clients, consents and tokens are the `LFOAuth*` tables
+(`LFOAuthApplications`, `LFOAuthAuthorizations`, `LFOAuthScopes`, `LFOAuthTokens`), mapped
+with `UseOpenIddict()` and migrated by `LF.IdentityService` like every other table. Only
+`LF.WebApi` writes them.
+
+**Issuer and keys.** `OAuthServer:Issuer` and `Mcp:Issuer` are the same public API URL, and
+`OAuthServer:McpResourceUrl` and `Mcp:ResourceUrl` are the same MCP URL. In development that
+issuer is the API's HTTP address, because several MCP clients reject the dev HTTPS
+certificate. In Docker the public issuer is not reachable from the MCP container, so
+`Mcp:IssuerBackchannelUrl` (`http://lf-webapi:8080`) redirects discovery and JWKS fetches
+onto the internal network and forwards the issuer's scheme. Outside Development the API
+refuses plain HTTP unless `X-Forwarded-Proto` says https or `OAuthServer:AllowInsecureHttp`
+is set (local `docker-compose.yml` only). Production signs with two PFX files
+(signing and encryption). If a path setting is blank, the keys are ephemeral and every
+restart signs clients out; if a path is set but the file is missing or unreadable, the API
+fails at startup instead.
 
 ## Course, category & enrollment domain
 
@@ -799,6 +879,7 @@ requires authentication and the service enforces the rest.
 | `AdminLessonQuestionEndpoints` | `/api/admin/questions` | `AdminOnly` |
 | `AdminEmailEndpoints` | `/api/admin/email` | `AdminOnly` |
 | `DevAuthEndpoints` | `/api/dev-auth` | none — Development only, structurally absent otherwise |
+| `OAuthEndpoints` | `/connect/authorize`, `/connect/token`, `/connect/register`, `/api/oauth/consent` | authorize and token run inside OpenIddict; register is anonymous and rate-limited; consent requires `CourseCreatorOrAdmin` |
 | `AuthController` (MVC) | `/api/Auth/*` | `[AllowAnonymous]` sign-in/callback, `[Authorize]` logout |
 
 Endpoints stay thin: they validate the request (FluentValidation, instantiated inline),
@@ -813,7 +894,7 @@ mediator/dispatcher layer.
 | Contract | Served by | Consumed by |
 |---|---|---|
 | `LF.IdentityService/Protos/user_service.proto` | `LF.IdentityService` (`RpcUserService`) | `LF.WebApi` (via `IGrpcIdentityService`) |
-| `LF.CourseService/Protos/course_service.proto` | `LF.CourseService` (`RpcCourseService`) | `LF.WebApi` (via `IGrpcCourseService` / `IGrpcEnrollmentService` / `IGrpcPromoCodeService`) |
+| `LF.CourseService/Protos/course_service.proto` | `LF.CourseService` (`RpcCourseService`) | `LF.WebApi` (via `IGrpcCourseService` / `IGrpcEnrollmentService` / `IGrpcPromoCodeService`); `LF.McpServer` (via `IGrpcCourseService` only) |
 | `LF.PaymentService/Protos/payment_service.proto` | `LF.PaymentService` (`RpcPaymentService`) | `LF.WebApi` (via `IGrpcPaymentService`) |
 
 `LF.NotificationService` has no contract; it shares only the database.
@@ -832,12 +913,13 @@ domain exception or `null`. That chain is how, e.g., `EnrollmentDisabledExceptio
 
 - **One shared PostgreSQL database** (`leanforge`). `AppDbContext` (Npgsql) implements
   `IAppDbContext`; Application-layer services depend on the interface. All five hosts register
-  it. `DbSet`s:
+  it. `LF.McpServer` does not. `DbSet`s:
   `Users`, `Courses`, `Categories`, `Enrollments`, `PromoCodes`, `PaymentOrders`,
   `CoursePayments`, `StorageObjects`, `QuizAttempts`, `NewsPosts`, `NewsReadMarkers`,
   `CourseInstructors`, `LessonQuestions`, `LessonQuestionReadMarkers`, `EmailMessages`,
   `CourseContentChanges`, `StudentGroups`, `Lectures`, `GroupChatMessages`,
-  `GroupChatReadMarkers`. Other course entities, `NewsImage`, `LessonQuestionMessage`,
+  `GroupChatReadMarkers`. OpenIddict adds `LFOAuthApplications`, `LFOAuthAuthorizations`,
+  `LFOAuthScopes` and `LFOAuthTokens` (written only by `LF.WebApi`). Other course entities, `NewsImage`, `LessonQuestionMessage`,
   `StudentGroupMember` and `LectureGroup` are mapped and reached through navigations.
 - **Table-per-owner.** Table names are `"LF" + PascalPlural` (`LFUsers`, `LFCourses`,
   `LFPaymentOrders`, `LFCoursePayments`, …). Money is `numeric(12,2)`;
@@ -870,7 +952,7 @@ domain exception or `null`. That chain is how, e.g., `EnrollmentDisabledExceptio
 
 ```
 LeanForgeLMS.slnx
-LeanForgeLMS.AppHost/            # .NET Aspire orchestration: postgres, minio, lf-webapp (Vite), the five
+LeanForgeLMS.AppHost/            # .NET Aspire orchestration: postgres, minio, lf-webapp (Vite), the six
                                  #   .NET hosts, optional ngrok (payment-check profile)
 LeanForgeLMS.ServiceDefaults/    # Shared Aspire defaults: Serilog, Sentry, OpenTelemetry, health
                                  #   checks, service discovery, HTTP resilience, request logging
@@ -891,8 +973,10 @@ LF.CourseService/                # Internal gRPC host — Services/RpcCourseServ
 LF.PaymentService/               # Internal gRPC host — Services/RpcPaymentService.cs, Protos/payment_service.proto
 LF.PaymentServiceTests/          # xUnit v3 tests for the Robokassa gateway + RpcPaymentService
 LF.NotificationService/          # Background host — Jobs/{EmailDispatchJob,CourseUpdateDigestJob} (Quartz.NET)
+LF.McpServer/                    # Public MCP host — /mcp, OpenIddict validation, course tools over gRPC
+LF.McpServerTests/               # xUnit v3 tests — tools, part mapping, scope policies, error mapping
 lf.webapp/                       # Vue 3 + Vite SPA (build output → LF.WebApi/wwwroot)
-docker-compose.yml               # Self-contained Docker deployment (7 services, images built locally)
+docker-compose.yml               # Self-contained Docker deployment (8 services, images built locally)
 docker-compose.production.yml    # Production: prebuilt ghcr.io images behind the shared nginx-proxy
 .github/workflows/               # tests.yml, webapp-tests.yml (PR checks); deploy-production.yml,
                                  #   sync-production-env.yml (manual)
@@ -910,7 +994,8 @@ DeploymentGuide.md               # Step-by-step production deployment
 | Database | PostgreSQL via `Npgsql.EntityFrameworkCore.PostgreSQL`, one shared `leanforge` database, table-per-owner |
 | Object storage | MinIO (plain container resource declared in the AppHost; `IMinioClient` registered by `LF.Infrastructure`), owned by `LF.WebApi` — `avatars` + `storage` buckets |
 | Payments | Robokassa classic hosted checkout, owned by `LF.PaymentService` — raw signature hashing, no SDK, optional 54-FZ `Receipt` |
-| Authentication | JWT Bearer (primary, delivered in an HttpOnly cookie) + temp Cookie + OpenID Connect (Duende.IdentityModel) against PMI Club + OAuth 2.0 (`Microsoft.AspNetCore.Authentication.Google`) against Google + OAuth 2.0 (`AspNet.Security.OAuth.Yandex`) against Yandex + OAuth 2.1 (`AspNet.Security.OAuth.VkId`) against VK ID (VK / Mail.ru / OK) |
+| Authentication | JWT Bearer (primary, delivered in an HttpOnly cookie) + temp Cookie + OpenID Connect (Duende.IdentityModel) against PMI Club + OAuth 2.0 (`Microsoft.AspNetCore.Authentication.Google`) against Google + OAuth 2.0 (`AspNet.Security.OAuth.Yandex`) against Yandex + OAuth 2.1 (`AspNet.Security.OAuth.VkId`) against VK ID (VK / Mail.ru / OK). MCP clients use a separate OpenIddict authorization server in `LF.WebApi` (authorization code + PKCE, refresh tokens) |
+| MCP | `LF.McpServer` (`ModelContextProtocol.AspNetCore`), stateless Streamable HTTP at `/mcp`. Tokens are validated with OpenIddict against `LF.WebApi`'s JWKS. Course tools call `LF.CourseService` over gRPC |
 | Object mapping | Mapster |
 | Validation | FluentValidation (`LF.WebApi` only, instantiated inline) |
 | HTML sanitization | `HtmlSanitizer` (Ganss) behind `IHtmlSanitizer`, in `LF.CourseService` (lesson HTML) and `LF.WebApi` (news posts). Q&A and chat bodies are plain text and never rendered as HTML. |
@@ -929,7 +1014,7 @@ DeploymentGuide.md               # Step-by-step production deployment
 
 ## Deployment topology (Docker Compose)
 
-`docker-compose.yml` defines **seven services** across two Docker networks:
+`docker-compose.yml` defines **eight services** across two Docker networks:
 
 | Service | Network(s) | Host-exposed? |
 |---|---|---|
@@ -940,20 +1025,23 @@ DeploymentGuide.md               # Step-by-step production deployment
 | `lf-paymentservice` | `leanforge-internal` | No — gRPC only (Robokassa's classic flow needs no egress from it) |
 | `lf-notificationservice` | `leanforge-public` + `leanforge-internal` | No — public network for SMTP and Unleash egress only |
 | `lf-webapi` | `leanforge-public` + `leanforge-internal` | Yes (`${WEBAPI_HOST_PORT:-8081}` → `8080`) |
+| `lf-mcpserver` | `leanforge-public` + `leanforge-internal` | Yes (`${MCP_HOST_PORT:-8082}` → `8080`, path `/mcp`) |
 
-`leanforge-internal` is `internal: true` (no egress). `lf-webapi` is the only container with a
-published port — it needs outbound internet for the PMI OIDC / Google + Yandex + VK ID OAuth
-handshakes and Unleash, and it receives Robokassa's ResultURL webhook. It also serves the
-group-chat WebSocket (`/hubs/group-chat`). A reverse proxy in front of it must pass WebSocket
+`leanforge-internal` is `internal: true` (no egress). `lf-webapi` and `lf-mcpserver` are the
+containers with a published port. `lf-webapi` needs outbound internet for the PMI OIDC /
+Google + Yandex + VK ID OAuth handshakes and Unleash, and it receives Robokassa's ResultURL
+webhook. It also serves the group-chat WebSocket (`/hubs/group-chat`). A reverse proxy in front of it must pass WebSocket
 upgrades, and it must stay a **single replica**, because chat delivery state is in-process (see
 [Student groups, lectures & group chat](#student-groups-lectures--group-chat)).
 `lf-notificationservice` joins the public network only for SMTP and Unleash and has no
-published port. `lf-courseservice` and `lf-notificationservice` both get `App__PublicBaseUrl` for
+published port. `lf-mcpserver` publishes a port so MCP clients on the host can reach `/mcp`;
+its own calls stay on `leanforge-internal` (gRPC to `lf-courseservice`, JWKS from `lf-webapi`).
+`lf-courseservice` and `lf-notificationservice` both get `App__PublicBaseUrl` for
 email links.
 
 **There is no `lf-webapp` container** — `LF.WebApi/Dockerfile` is 3-stage: a `node:22` stage
 builds the SPA into `LF.WebApi/wwwroot`, then the .NET SDK stage publishes it into the image.
-The other four Dockerfiles are 2-stage (SDK build → aspnet runtime), no Node. In production
+The other Dockerfiles, including `LF.McpServer`, are 2-stage (SDK build → aspnet runtime), no Node. In production
 `LF.WebApi` serves the SPA via `MapFallbackToFile("index.html")`; in development it proxies
 to the Vite dev server.
 
@@ -966,12 +1054,14 @@ cp .env.example .env   # POSTGRES_PASSWORD, MINIO_ROOT_USER/PASSWORD, DefaultAut
 docker compose up --build
 ```
 
-**Production** uses `docker-compose.production.yml`: the same seven services, but it pulls
-prebuilt images from `ghcr.io/toptuk/leanforgelms/*`. `lf-webapi` also joins the external
-`pmi_network`, where a shared nginx-proxy terminates TLS (`VIRTUAL_HOST`), and it publishes only
-on loopback. Deployment is the manual GitHub Actions workflow `deploy-production.yml`:
+**Production** uses `docker-compose.production.yml`: the same eight services, but it pulls
+prebuilt images from `ghcr.io/toptuk/leanforgelms/*`. `lf-webapi` and `lf-mcpserver` also join
+the external `pmi_network`, where a shared nginx-proxy terminates TLS (`VIRTUAL_HOST`).
+`lf-webapi` publishes only on loopback; `lf-mcpserver` is reached only through the proxy, at
+`https://<MCP_VIRTUAL_HOST>/mcp` (default `mcp.lms.s-sidorov.ru`). Deployment is the manual
+GitHub Actions workflow `deploy-production.yml`:
 1. Run the backend tests and the webapp lint, tests and build.
-2. Build and push the five images.
+2. Build and push the service images, including `mcpserver`.
 3. Copy the compose file to the server over SSH and roll it out.
 
 `sync-production-env.yml` regenerates the server's `.env` from repository secrets.
@@ -990,7 +1080,7 @@ at build time.
 dotnet run --project LeanForgeLMS.AppHost
 ```
 
-Starts Postgres, MinIO, the Vite dev server, and all five .NET hosts; wires connection
+Starts Postgres, MinIO, the Vite dev server, and all six .NET hosts; wires connection
 strings / service discovery automatically; opens the Aspire dashboard (OTEL traces / metrics
 / logs for every resource).
 

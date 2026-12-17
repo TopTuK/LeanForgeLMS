@@ -2,6 +2,7 @@ using System.Security.Claims;
 using LF.AppDomain.Models.User.Enums;
 using LF.Application.ModelDto.Authentication;
 using LF.Application.ModelDto.User;
+using LF.WebApi.Auth;
 using LF.WebApi.Models.Options;
 using Microsoft.AspNetCore.Http.HttpResults;
 using Microsoft.Extensions.Options;
@@ -24,7 +25,7 @@ public sealed class DevAuthEndpoints : IEndpointGroup
         var group = app.MapGroup("/api/dev-auth").WithTags("DevAuth");
 
         group.MapGet("/{role}", async Task<Results<RedirectHttpResult, ValidationProblem>>
-            (string role, HttpContext httpContext,
+            (string role, string? returnUrl, HttpContext httpContext,
              IOptionsSnapshot<DevAuthOptions> devAuthOptions,
              IOptionsSnapshot<DefaultAuthOptions> authOptions,
              LFAppAuth.IAuthenticationService authenticationService,
@@ -76,7 +77,7 @@ public sealed class DevAuthEndpoints : IEndpointGroup
                     Path = "/",
                 });
 
-            return TypedResults.LocalRedirect("/courses");
+            return TypedResults.LocalRedirect(OAuthReturnUrl.Sanitize(returnUrl) ?? "/courses");
         });
     }
 }

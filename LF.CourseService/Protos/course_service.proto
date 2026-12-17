@@ -33,6 +33,8 @@ service CourseServiceRpc {
   rpc RemoveChapter (RemoveChapterRequest) returns (CourseDetailReply);
   // Add a lesson to a chapter
   rpc AddLesson (AddLessonRequest) returns (CourseDetailReply);
+  // Add a lesson together with its parts in one save; the reply names the new lesson
+  rpc AddLessonWithParts (AddLessonWithPartsRequest) returns (AddLessonWithPartsReply);
   // Update a lesson's title/content/preview flag
   rpc UpdateLesson (UpdateLessonRequest) returns (CourseDetailReply);
   // Move a lesson up or down within its chapter
@@ -66,6 +68,8 @@ service CourseServiceRpc {
   rpc DeactivatePromoCode (DeactivatePromoCodeRequest) returns (DeactivatePromoCodeReply);
   // Replace a lesson's parts (text/image/video/audio blocks) with a new ordered set
   rpc ReplaceLessonParts (ReplaceLessonPartsRequest) returns (CourseDetailReply);
+  // Add parts after a lesson's current ones, leaving the current ones untouched
+  rpc AppendLessonParts (ReplaceLessonPartsRequest) returns (CourseDetailReply);
   // Browse published courses the acting user is not yet enrolled in, paged
   rpc ListCatalog (ListCatalogRequest) returns (ListCatalogReply);
   // Enroll the acting user in a published course
@@ -439,11 +443,27 @@ message AddLessonRequest {
   bool acting_is_admin = 7;
 }
 
+message AddLessonWithPartsRequest {
+  int32 course_id = 1;
+  int32 chapter_id = 2;
+  string title = 3;
+  bool include_in_preview = 4;
+  repeated LessonPartInput parts = 5;
+  int32 acting_user_id = 6;
+  bool acting_is_admin = 7;
+}
+
+message AddLessonWithPartsReply {
+  int32 lesson_id = 1;
+  CourseDetailReply course = 2;
+}
+
 message UpdateLessonRequest {
   int32 course_id = 1;
   int32 chapter_id = 2;
   int32 lesson_id = 3;
   string title = 4;
+  // Unset keeps the current content.
   google.protobuf.StringValue content = 5;
   bool include_in_preview = 6;
   int32 acting_user_id = 7;

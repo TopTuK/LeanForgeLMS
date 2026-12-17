@@ -72,6 +72,18 @@ public sealed class Lesson
         return before != PartsFingerprint();
     }
 
+    // Adds rows instead of rebuilding the list, so two appends saved at the same time both keep their parts.
+    public void AppendParts(IReadOnlyList<LessonPartInput> parts)
+    {
+        ArgumentNullException.ThrowIfNull(parts);
+        if (parts.Count == 0)
+            throw new ArgumentException("Give at least one part to append.", nameof(parts));
+
+        var nextSortOrder = _parts.Count == 0 ? 1 : _parts.Max(p => p.SortOrder) + 1;
+        foreach (var part in parts)
+            _parts.Add(LessonPart.Create(part.PartType, nextSortOrder++, part.Html, part.StorageObject, part.QuizQuestions, part.QuizPassThresholdPercent, part.Files, part.Cards, part.Tabs));
+    }
+
     // Everything student-visible about the parts, ignoring row ids (which change on every rebuild).
     // Storage ids are read through the navigation too: a freshly built part has no FK value until EF fixup.
     private string PartsFingerprint()

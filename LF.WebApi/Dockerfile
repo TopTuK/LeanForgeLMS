@@ -14,6 +14,9 @@ COPY lf.webapp/package.json lf.webapp/package-lock.json ./
 RUN npm install
 
 COPY lf.webapp/ ./
+# Baked into the SPA's MCP connect page; empty falls back to the production endpoint (src/config.js).
+ARG VITE_MCP_RESOURCE_URL=
+ENV VITE_MCP_RESOURCE_URL=$VITE_MCP_RESOURCE_URL
 # vite.config.js: build.outDir = '../LF.WebApi/wwwroot' (relative to this WORKDIR)
 RUN npm run build
 

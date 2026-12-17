@@ -86,9 +86,21 @@ function indexLabel(index) {
   return String(index + 1).padStart(2, '0');
 }
 
+// Set when an MCP client's OAuth authorize request sent the user here; the server re-validates it.
+const oauthReturnUrl = computed(() => {
+  const value = route.query.returnUrl;
+  return typeof value === 'string' && value.startsWith('/connect/authorize') ? value : null;
+});
+
+function providerHref(provider) {
+  if (!oauthReturnUrl.value) return provider.href;
+  const separator = provider.href.includes('?') ? '&' : '?';
+  return `${provider.href}${separator}returnUrl=${encodeURIComponent(oauthReturnUrl.value)}`;
+}
+
 function signIn(provider) {
   trackLoginStarted(provider.analytics);
-  window.location.href = provider.href;
+  window.location.href = providerHref(provider);
 }
 </script>
 

@@ -1,5 +1,6 @@
 ﻿using LF.Application.ModelDto.Authentication;
 using LF.Application.ModelDto.User;
+using LF.WebApi.Auth;
 using LF.WebApi.Common;
 using LF.WebApi.Models.Options;
 using Microsoft.AspNetCore.Authentication;
@@ -38,7 +39,7 @@ namespace LF.WebApi.Controllers
 
         [HttpGet]
         [AllowAnonymous]
-        public IActionResult SignInPmi()
+        public IActionResult SignInPmi([FromQuery] string? returnUrl)
         {
             _logger.LogInformation(
                 "AuthController::SignInPmi: Start PMI Club authentication for {remoteIp}, user agent {userAgent}, referer {referer}, existing session cookie {hasSessionCookie}",
@@ -56,6 +57,7 @@ namespace LF.WebApi.Controllers
                     { "scheme", schemeName }
                 }
             };
+            KeepReturnUrl(props, returnUrl);
 
             _logger.LogInformation(
                 "AuthController::SignInPmi: Start Oidc challenge with scheme name {schemeName}, returning to {redirectUri}",
@@ -72,7 +74,7 @@ namespace LF.WebApi.Controllers
 
         [HttpGet]
         [AllowAnonymous]
-        public IActionResult SignInGoogle()
+        public IActionResult SignInGoogle([FromQuery] string? returnUrl)
         {
             _logger.LogInformation("AuthController::SignInGoogle: Start Google authentication");
 
@@ -85,6 +87,7 @@ namespace LF.WebApi.Controllers
                     { "scheme", schemeName }
                 }
             };
+            KeepReturnUrl(props, returnUrl);
 
             _logger.LogInformation("AuthController::SignInGoogle: Start Oidc challenge with scheme name {schemeName}", schemeName);
             return Challenge(props, schemeName);
@@ -99,7 +102,7 @@ namespace LF.WebApi.Controllers
 
         [HttpGet]
         [AllowAnonymous]
-        public IActionResult SignInYandex()
+        public IActionResult SignInYandex([FromQuery] string? returnUrl)
         {
             _logger.LogInformation("AuthController::SignInYandex: Start Yandex authentication");
 
@@ -112,6 +115,7 @@ namespace LF.WebApi.Controllers
                     { "scheme", schemeName }
                 }
             };
+            KeepReturnUrl(props, returnUrl);
 
             _logger.LogInformation("AuthController::SignInYandex: Start OAuth challenge with scheme name {schemeName}", schemeName);
             return Challenge(props, schemeName);
@@ -126,7 +130,7 @@ namespace LF.WebApi.Controllers
 
         [HttpGet]
         [AllowAnonymous]
-        public IActionResult SignInVk([FromQuery] string? provider)
+        public IActionResult SignInVk([FromQuery] string? provider, [FromQuery] string? returnUrl)
         {
             var vkIdProvider = VkIdProviders.Normalize(provider);
             _logger.LogInformation("AuthController::SignInVk: Start VK ID authentication with provider {vkIdProvider}", vkIdProvider);
@@ -141,6 +145,7 @@ namespace LF.WebApi.Controllers
                     { VkIdProviders.PropertiesKey, vkIdProvider },
                 }
             };
+            KeepReturnUrl(props, returnUrl);
 
             _logger.LogInformation("AuthController::SignInVk: Start OAuth challenge with scheme name {schemeName}", schemeName);
             return Challenge(props, schemeName);
@@ -224,11 +229,16 @@ namespace LF.WebApi.Controllers
 
                 await IssueSessionCookieAsync(userDto);
 
+                var returnUrl = OAuthReturnUrl.Sanitize(
+                    authResult.Properties?.Items.TryGetValue(OAuthReturnUrl.PropertiesKey, out var storedReturnUrl) is true ? storedReturnUrl : null)
+                    ?? "/courses";
+
                 _logger.LogInformation(
-                    "AuthController::{actionName}: Success SignIn user {usrId} with role {usrRole} in {elapsedMs} ms. Redirecting to /courses",
+                    "AuthController::{actionName}: Success SignIn user {usrId} with role {usrRole} in {elapsedMs} ms. Redirecting to {returnPath}",
                     actionName, userDto.Id, userDto.Role,
-                    Math.Round(Stopwatch.GetElapsedTime(startedAt).TotalMilliseconds));
-                return LocalRedirect(new PathString("/courses"));
+                    Math.Round(Stopwatch.GetElapsedTime(startedAt).TotalMilliseconds),
+                    returnUrl.Split('?')[0]);
+                return LocalRedirect(returnUrl);
             }
             catch (Exception ex)
             {
@@ -237,6 +247,13 @@ namespace LF.WebApi.Controllers
                     actionName, Math.Round(Stopwatch.GetElapsedTime(startedAt).TotalMilliseconds));
                 return LocalRedirect(new PathString("/"));
             }
+        }
+
+        // Only the OAuth authorize endpoint is a valid return target (see OAuthReturnUrl).
+        private static void KeepReturnUrl(AuthenticationProperties props, string? returnUrl)
+        {
+            if (OAuthReturnUrl.Sanitize(returnUrl) is { } allowed)
+                props.Items[OAuthReturnUrl.PropertiesKey] = allowed;
         }
 
         private static UserAuthentificationDto ParseUserAuthDto(ClaimsPrincipal principal)

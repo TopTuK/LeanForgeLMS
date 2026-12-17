@@ -12,7 +12,10 @@ learn and track progress, and staff organise groups, lectures, and payments. Sch
 deployment are all under your control, and contributions that extend it further are welcome.
 
 Instructors author courses as chapters and lessons built from ordered rich-text, image, video,
-audio, quiz and file blocks, with cover art and a publish workflow. Students browse a catalog,
+audio, quiz and file blocks, with cover art and a publish workflow. Course authors can also
+edit those courses from Claude, Cursor or VS Code: the client signs in with the author's
+school account (OAuth) and receives the `courses:read` and `courses:write` scopes. Setup is
+in [`mcp.md`](./mcp.md). Students browse a catalog,
 enroll (free or paid), work through lessons, pass quizzes, and track their progress. Enrolled
 students can also **download a course as a PDF** for offline reading: a cover page, a clickable
 table of contents, and every lesson's text and images. An admin
@@ -32,8 +35,9 @@ and its chat automatically.
 
 It is built on **.NET 10** and a **Vue 3** SPA. The backend runs
 as four independently deployable processes — one public API/BFF plus three internal gRPC
-services (identity, courses, payments) — sharing one PostgreSQL database and one MinIO object
-store. Paid enrollment goes through **Robokassa** hosted checkout, and runtime feature flags
+services (identity, courses, payments) — plus `LF.McpServer`, the public MCP endpoint for
+course authoring. They share one PostgreSQL database and one MinIO object
+store. `LF.McpServer` itself has no database or file storage; it calls the course service. Paid enrollment goes through **Robokassa** hosted checkout, and runtime feature flags
 come from **Unleash**. Course PDFs are generated server-side with **QuestPDF** (Community
 license — free for organisations under $1M annual revenue). Usage statistics go to
 **Google Analytics 4**, only with the visitor's consent. Local development is orchestrated
@@ -48,10 +52,12 @@ Production: **<https://lms.s-sidorov.ru>**
 ## Architecture
 
 Four ASP.NET Core processes (`LF.WebApi` public + `LF.IdentityService` / `LF.CourseService` /
-`LF.PaymentService` internal-only gRPC), a Vue 3 SPA served by `LF.WebApi`, one PostgreSQL
+`LF.PaymentService` internal-only gRPC), plus `LF.McpServer` (public MCP at `/mcp`, tokens
+issued by OpenIddict in `LF.WebApi`), a Vue 3 SPA served by `LF.WebApi`, one PostgreSQL
 database, and MinIO for blobs. Each service is the single owner of its slice of the domain
 and is reached only through its gRPC contract; inside each, code follows Clean Architecture
-with dependencies pointing inward.
+with dependencies pointing inward. Connecting a client and deploying the MCP host:
+[`mcp.md`](./mcp.md).
 
 **Full architecture — service topology, auth flow, domain model, payments, deployment:
 [`Architecture.md`](./Architecture.md).**
@@ -121,7 +127,7 @@ short version.
 Production deploys via the **Manual deploy production** GitHub Actions workflow
 ([`.github/workflows/deploy-production.yml`](./.github/workflows/deploy-production.yml)):
 Actions tab → *Manual deploy production* → *Run workflow*. It runs the test suites, builds
-and pushes the four service images to GHCR (`ghcr.io/toptuk/leanforgelms/{webapi,identityservice,courseservice,paymentservice}`),
+and pushes the service images to GHCR (`ghcr.io/toptuk/leanforgelms/{webapi,identityservice,courseservice,paymentservice,notificationservice,mcpserver}`),
 then SSHs to the PROD server, copies `docker-compose.production.yml`, and runs
 `docker compose pull && up -d`.
 

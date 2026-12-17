@@ -14,6 +14,7 @@ using LF.Application.Services.Groups;
 using LF.Application.Services.Lectures;
 using LF.Application.Services.News;
 using LF.Application.Services.Notifications;
+using LF.Application.Services.OAuth;
 using LF.Application.Services.Payment;
 using LF.Application.Services.PaymentReporting;
 using LF.Application.Services.Profile;
@@ -79,6 +80,17 @@ public static class DependencyInjection
 
         // Outbox producer only — delivery happens in LF.NotificationService.
         services.AddScoped<IEmailQueue, EmailQueue>();
+
+        // OAuth authorization server (MCP clients): re-checks the author role on every token request.
+        services.AddScoped<IOAuthUserService, OAuthUserService>();
+
+        return services;
+    }
+
+    // Used by LF.McpServer. Needs only AddInfrastructureCourseGrpcClient() — no database or MinIO.
+    public static IServiceCollection AddCourseAuthoringApplication(this IServiceCollection services)
+    {
+        services.AddScoped<ICourseContentAuthoringService, CourseContentAuthoringService>();
 
         return services;
     }

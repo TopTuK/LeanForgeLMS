@@ -33,6 +33,7 @@ public class EndpointGroupDiscoveryTests
         Assert.Contains(typeof(LessonQuestionEndpoints), groups);
         Assert.Contains(typeof(AdminLessonQuestionEndpoints), groups);
         Assert.Contains(typeof(CourseInstructorEndpoints), groups);
+        Assert.Contains(typeof(OAuthEndpoints), groups);
     }
 
     [Fact]

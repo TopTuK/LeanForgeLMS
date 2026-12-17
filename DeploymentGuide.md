@@ -2,6 +2,7 @@
 
 How to deploy Lean Forge LMS to a production server. For *what the system is*, see
 [`README.md`](./README.md); for *how it is designed*, see [`Architecture.md`](./Architecture.md).
+Connecting an MCP client is a separate walkthrough: [`mcp.md`](./mcp.md).
 
 Production runs as **plain Docker Compose** on a single host. There is no Kubernetes, no
 Aspire, and no orchestration beyond `docker compose` — Aspire is a local-development tool only.
@@ -10,7 +11,7 @@ Aspire, and no orchestration beyond `docker compose` — Aspire is a local-devel
 
 ## 1. What gets deployed
 
-Six containers defined by [`docker-compose.production.yml`](./docker-compose.production.yml):
+Eight containers defined by [`docker-compose.production.yml`](./docker-compose.production.yml):
 
 | Service | Image | Networks | Exposed? |
 |---|---|---|---|
@@ -19,11 +20,14 @@ Six containers defined by [`docker-compose.production.yml`](./docker-compose.pro
 | `lf-identityservice` | `ghcr.io/toptuk/leanforgelms/identityservice` | `leanforge-internal` | No |
 | `lf-courseservice` | `ghcr.io/toptuk/leanforgelms/courseservice` | `leanforge-internal` | No |
 | `lf-paymentservice` | `ghcr.io/toptuk/leanforgelms/paymentservice` | `leanforge-internal` | No |
+| `lf-notificationservice` | `ghcr.io/toptuk/leanforgelms/notificationservice` | `leanforge-public` + `leanforge-internal` | No — SMTP and Unleash egress only |
 | `lf-webapi` | `ghcr.io/toptuk/leanforgelms/webapi` | `leanforge-public` + `leanforge-internal` + `pmi_network` | Loopback only |
+| `lf-mcpserver` | `ghcr.io/toptuk/leanforgelms/mcpserver` | `leanforge-internal` + `pmi_network` | Via nginx-proxy only |
 
-`leanforge-internal` is declared `internal: true` — **the three gRPC services and the two data
-stores have no outbound internet access at all**. Only `lf-webapi` reaches the internet (OIDC /
-OAuth handshakes, Unleash) and only it receives inbound traffic.
+`leanforge-internal` is declared `internal: true`. The three gRPC services, Postgres, MinIO and
+`lf-mcpserver` have no outbound route of their own. `lf-webapi` reaches the internet for OIDC /
+OAuth handshakes and Unleash. `lf-notificationservice` reaches it for SMTP and Unleash. Inbound
+traffic arrives at `lf-webapi` (the site) and `lf-mcpserver` (the MCP endpoint).
 
 **There is no SPA container.** `LF.WebApi/Dockerfile` is 3-stage: a `node:22` stage builds the
 Vue app into `LF.WebApi/wwwroot`, then the .NET SDK stage publishes it into the image. In
@@ -36,7 +40,40 @@ production `LF.WebApi` serves the SPA itself via `MapFallbackToFile("index.html"
 hostname. `lf-webapi` advertises itself with `VIRTUAL_HOST` / `VIRTUAL_PORT` / `VIRTUAL_PROTO`.
 
 The only host binding is `127.0.0.1:${WEBAPI_HOST_PORT:-8085}:8080` — loopback-only, for
-`curl` debugging on the box, unreachable from outside.
+`curl` debugging on the box, unreachable from outside. `lf-mcpserver` publishes no host port
+in production; the proxy is the only way in.
+
+### MCP (`lf-mcpserver`)
+
+`lf-mcpserver` is the course-authoring MCP endpoint (`POST /mcp`). Claude, Cursor and VS Code
+connect to it; `lf-webapi` is the OAuth authorization server that signs them in. The MCP
+container has no database and no MinIO. Every tool is a gRPC call to `lf-courseservice`, and
+token checks use the API's discovery document and JWKS, fetched over the internal network
+(`Mcp__IssuerBackchannelUrl=http://lf-webapi:8080`).
+
+It needs its **own hostname**. The default is `mcp.lms.s-sidorov.ru`
+(`MCP_VIRTUAL_HOST`). It cannot live on the API host under `/mcp`: the SPA fallback would
+answer `/mcp` and the protected-resource metadata at
+`/.well-known/oauth-protected-resource/mcp`. nginx-proxy terminates TLS for that host the same way it does
+for the site (`VIRTUAL_HOST` / `VIRTUAL_PORT` / `VIRTUAL_PROTO`, and
+`ASPNETCORE_FORWARDEDHEADERS_ENABLED=true` so OpenIddict sees `https`).
+
+Who can connect, which tools exist, and how a client registers are in
+[`mcp.md`](./mcp.md) and [Architecture.md](./Architecture.md#mcp-course-authoring). Short
+version: Instructor, Course creator and Admin; scopes `courses:read` and `courses:write`.
+Images, video, audio and files cannot be uploaded over MCP.
+
+**Signing keys.** Access tokens are signed JWTs. Refresh tokens and authorization codes are
+encrypted. Production needs two PKCS#12 files (signing and encryption), both with the private
+key. Self-signed is enough — browsers never see them. Commands to create them are in
+[`mcp.md`](./mcp.md). Copy the two `.pfx` files to `oauth-keys/` next to the compose file
+(that directory is mounted read-only at `/app/oauth-keys`, and the container's UID `1654` must
+be able to read it — see [§4](#4-one-time-server-preparation)). Set both paths. If a path setting is
+blank, the API logs a warning and falls back to keys that disappear on every restart, so every
+connected client is signed out. If a path is set but the file is missing or unreadable, the API
+does not start; restore the PFX and check its permissions. Replacing either file later also
+signs every client out, so keep a copy of the PFX files off the server and do not commit them. Leave `OAuthServer__AllowInsecureHttp`
+unset here; that switch is only for the local compose file, which has no TLS.
 
 Because TLS terminates at the proxy, `ASPNETCORE_FORWARDEDHEADERS_ENABLED=true` is set so
 ASP.NET Core trusts `X-Forwarded-Proto`. **Without it the OIDC handler builds an `http://`
@@ -66,7 +103,8 @@ proxy_busy_buffers_size 64k;
 - SSH access on port **45654** for the deploy user
 - Disk for two named volumes: `leanforge-postgres-data`, `leanforge-minio-data`
 
-**DNS** — an A record for the public hostname (default `lms.s-sidorov.ru`) pointing at the server.
+**DNS** — an A record for the public hostname (default `lms.s-sidorov.ru`) and a second A
+record for the MCP hostname (default `mcp.lms.s-sidorov.ru`), both pointing at the server.
 
 **External services to have ready before the first deploy**
 
@@ -118,8 +156,11 @@ Values reach the apps through ASP.NET Core's double-underscore convention
 | `Unleash__ApiKey` | Recommended | Blank ⇒ all flags off ⇒ **self-enrollment disabled** |
 | `UNLEASH_API_URL` | No | Defaults to `https://features.s-sidorov.ru/api/` |
 | `SENTRY_DSN` | No | Blank disables Sentry |
-| `WEBAPI_VIRTUAL_HOST` | No | Defaults to `lms.s-sidorov.ru` |
+| `WEBAPI_VIRTUAL_HOST` | No | Defaults to `lms.s-sidorov.ru`. Also the OAuth issuer (`https://<host>/`) |
 | `WEBAPI_HOST_PORT` | No | Loopback debug port, default `8085` |
+| `MCP_VIRTUAL_HOST` | No | MCP hostname, default `mcp.lms.s-sidorov.ru`. Resource URL is `https://<host>/mcp` |
+| `OAuthServer__SigningCertificatePath` / `__SigningCertificatePassword` | **Yes, for MCP** | PFX inside the container, normally `/app/oauth-keys/signing.pfx` |
+| `OAuthServer__EncryptionCertificatePath` / `__EncryptionCertificatePassword` | **Yes, for MCP** | Second PFX, normally `/app/oauth-keys/encryption.pfx` |
 
 ### Not in `.env`
 
@@ -185,6 +226,19 @@ default, so you only set the ones you want to override:
 | `Robokassa__HashAlgorithm` | `SHA256` |
 | `Robokassa__IsTest` | `false` |
 | `Robokassa__SuccessUrl` / `Robokassa__FailUrl` | `https://lms.s-sidorov.ru/payments/{success,fail}` |
+| `MCP_VIRTUAL_HOST` | `mcp.lms.s-sidorov.ru` |
+
+**Not written by this workflow today:** `OAuthServer__SigningCertificatePath`,
+`OAuthServer__SigningCertificatePassword`, `OAuthServer__EncryptionCertificatePath`,
+`OAuthServer__EncryptionCertificatePassword`. The compose file reads them from `.env`, and a
+sync **replaces** `.env`, so a hand-added certificate line disappears on the next run. Until
+those four secrets are added to the workflow, keep a copy of the lines and put them back
+after a sync (or the API signs MCP tokens with keys that vanish on restart). `MCP_VIRTUAL_HOST`
+is safe to omit when the default hostname is the one in DNS: the compose file already
+defaults it. The deploy workflow reads the `MCP_VIRTUAL_HOST` repository variable when
+building the `lf-webapi` image, to bake
+the MCP address into the SPA's `/mcp/connect` page (`VITE_MCP_RESOURCE_URL`), so a changed
+hostname needs a new image build, not only a `.env` sync.
 
 Backups (`.env.bak.*`) accumulate in the deploy directory — prune them by hand
 occasionally. To roll back a bad sync: `cp .env.bak.<ts> .env` on the server, then
@@ -208,6 +262,14 @@ chmod 600 .env
 
 # 3. The shared proxy network must exist and be external
 docker network inspect pmi_network >/dev/null || docker network create pmi_network
+
+# 4. Signing keys for the MCP authorization server (see mcp.md for how to create the PFX files)
+mkdir -p oauth-keys
+# copy signing.pfx and encryption.pfx into oauth-keys/, then let the container user
+# (UID 1654, APP_UID of the .NET images) read them; other users still get nothing
+sudo chown -R 1654:"$(id -g)" oauth-keys
+chmod 750 oauth-keys && chmod 640 oauth-keys/*.pfx
+# finally set the four OAuthServer__*Certificate* lines in .env (see §3)
 ```
 
 Nothing else is needed: the compose file creates its own networks and volumes, database
@@ -260,7 +322,9 @@ The workflow is `workflow_dispatch` only — nothing deploys on push. It runs fo
 
 1. **Backend tests** — `dotnet test` on the whole solution (Release)
 2. **Webapp tests** — `npm ci`, `lint:ci`, `test:coverage`, `build`
-3. **Build and push images** — four images to GHCR, each tagged `latest` **and** the commit SHA
+3. **Build and push images** — the service images to GHCR (`webapi`, `identityservice`,
+   `courseservice`, `paymentservice`, `notificationservice`, `mcpserver`), each tagged
+   `latest` **and** the commit SHA
 4. **Deploy to PROD** — `scp` the compose file to `/home/toptuk/leanforgelms/`, then
    `docker compose pull && up -d --no-build --remove-orphans && docker image prune -af`
 
@@ -301,7 +365,7 @@ cp .env.example .env && vi .env
 docker compose up --build -d
 ```
 
-Building the four images on the server is slow and memory-hungry — the `lf-webapi` image runs a
+Building the images on the server is slow and memory-hungry — the `lf-webapi` image runs a
 full Node SPA build plus a .NET publish. Prefer the registry path when you can.
 
 ---
@@ -310,9 +374,10 @@ full Node SPA build plus a .NET publish. Prefer the registry path when you can.
 
 **`LF.IdentityService` is the sole schema owner.** On startup it runs
 `DatabaseInitializer.InitializeDatabaseAsync` → `Database.MigrateAsync()`, then seeds
-`DefaultAdmins` and the starter categories and backfills the `CoursePayments` ledger. The other
-three services just connect and assume the schema is current — which is why
-`lf-courseservice`, `lf-paymentservice` and `lf-webapi` all `depends_on: lf-identityservice`.
+`DefaultAdmins` and the starter categories and backfills the `CoursePayments` ledger. That
+includes the OpenIddict tables (`LFOAuth*`) that `lf-webapi` uses for MCP clients. The other
+services just connect and assume the schema is current — which is why they
+`depends_on: lf-identityservice`. `lf-mcpserver` does not connect to Postgres at all.
 
 Consequences worth knowing:
 
@@ -345,7 +410,7 @@ dotnet ef migrations add <Name> \
 ```bash
 cd /home/toptuk/leanforgelms
 
-# 1. All six containers up, none restarting
+# 1. All eight containers up, none restarting
 docker compose -f docker-compose.production.yml ps
 
 # 2. No fatal startup errors
@@ -360,6 +425,11 @@ docker compose -f docker-compose.production.yml logs lf-webapi | grep -i "known 
 # 5. App answers on the loopback debug port
 curl -si http://127.0.0.1:8085/ | head -n 1          # 200, SPA index
 curl -si http://127.0.0.1:8085/api/platform/config   # 401 when anonymous — that is correct
+
+# 6. OAuth discovery and the MCP endpoint (through the proxy, once DNS and TLS exist)
+curl -si https://lms.s-sidorov.ru/.well-known/oauth-authorization-server | head -n 1   # 200
+curl -si https://mcp.lms.s-sidorov.ru/mcp | head -n 5
+# 401, and WWW-Authenticate names .../.well-known/oauth-protected-resource/mcp
 ```
 
 > **There is no `/health` endpoint in production.** `MapDefaultEndpoints` maps `/health` and
@@ -389,7 +459,7 @@ cd /home/toptuk/leanforgelms
 sed -i 's|webapi:latest|webapi:<good-sha>|' docker-compose.production.yml
 docker compose -f docker-compose.production.yml up -d --no-build
 
-# Full rollback: pin all four services to the same SHA
+# Full rollback: pin every service image (including mcpserver) to the same SHA
 ```
 
 Caveats:
@@ -418,6 +488,11 @@ Caveats:
 | Compose exits with `Set X in .env` | A required variable is unset; compose fails fast by design. If `.env` is managed by the sync workflow ([§3.1](#31-syncing-env-from-github-actions)), add the missing secret/variable and re-run it |
 | `.env` on the server looks stale after rotating a secret | Re-run `Manual sync production .env`, then `docker compose -f docker-compose.production.yml up -d`. Previous files are kept as `.env.bak.<timestamp>` in the deploy directory |
 | Sync workflow fails at *Render .env* with `required secret … is not set` | That repository secret is missing/empty; the server `.env` is left untouched |
+| MCP clients are signed out after every API restart | An `OAuthServer__*CertificatePath` setting is blank, e.g. a sync replaced `.env` and dropped the `OAuthServer__*Certificate*` lines. Check `lf-webapi` logs for the ephemeral-key warning |
+| `lf-webapi` exits on startup with a certificate error | A certificate path is set but the PFX is missing, unreadable by UID 1654, or the password is wrong. Restore the file under `oauth-keys/` and re-apply the §4 ownership and permissions |
+| MCP client cannot discover the authorization server | `MCP_VIRTUAL_HOST` shares the API hostname, so the SPA answers `/.well-known/...`. Give MCP its own DNS name |
+| `lf-mcpserver` logs JWKS / discovery failures | `Mcp__Issuer` must equal `OAuthServer__Issuer`, and `Mcp__IssuerBackchannelUrl` must be `http://lf-webapi:8080` (the public issuer is not reachable on `leanforge-internal`) |
+| MCP returns 401 for a signed-in author | The token `aud` must be `https://<MCP_VIRTUAL_HOST>/mcp`. A demoted author keeps the current access token until it expires; the next refresh is refused |
 
 Useful commands:
 

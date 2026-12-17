@@ -8,6 +8,7 @@ using LF.AppDomain.Entities.Storage;
 using LF.AppDomain.Entities.User;
 using LF.Application.Common.Interfaces;
 using Microsoft.EntityFrameworkCore;
+using OpenIddict.EntityFrameworkCore.Models;
 
 namespace LF.Infrastructure.Persistence;
 
@@ -38,5 +39,11 @@ internal sealed class AppDbContext(DbContextOptions<AppDbContext> options) : DbC
     {
         base.OnModelCreating(modelBuilder);
         modelBuilder.ApplyConfigurationsFromAssembly(typeof(AppDbContext).Assembly);
+
+        modelBuilder.UseOpenIddict();
+        modelBuilder.Entity<OpenIddictEntityFrameworkCoreApplication>().ToTable("LFOAuthApplications");
+        modelBuilder.Entity<OpenIddictEntityFrameworkCoreAuthorization>().ToTable("LFOAuthAuthorizations");
+        modelBuilder.Entity<OpenIddictEntityFrameworkCoreScope>().ToTable("LFOAuthScopes");
+        modelBuilder.Entity<OpenIddictEntityFrameworkCoreToken>().ToTable("LFOAuthTokens");
     }
 }

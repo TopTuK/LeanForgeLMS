@@ -199,5 +199,39 @@ services:
       # the one container on leanforge-public, so the only one that can reach the server at all.
       # Unleash__ApiKey comes from .env; an empty key leaves every flag off (fail-closed).
       Unleash__ApiUrl: ${UNLEASH_API_URL:-https://features.s-sidorov.ru/api/}
+      # OAuth authorization server for lf-mcpserver's MCP clients.
+      OAuthServer__Issuer: "https://${WEBAPI_VIRTUAL_HOST:-lms.s-sidorov.ru}/"
+      OAuthServer__McpResourceUrl: "https://${MCP_VIRTUAL_HOST:-mcp.lms.s-sidorov.ru}/mcp"
+    volumes:
+      # PFX files referenced by OAuthServer__SigningCertificatePath/EncryptionCertificatePath in .env.
+      # Without them tokens are signed with ephemeral keys and every restart signs MCP clients out.
+      - ./oauth-keys:/app/oauth-keys:ro
     env_file:
-      - .env   # DefaultAuth__JwtKey, PmiAuth__ClientId/ClientSecret/OpenIdConfigurationUrl, GoogleAuth__ClientId/ClientSecret, YandexAuth__ClientId/ClientSecret, VkIdAuth__ClientId/ClientSecret
+      - .env   # DefaultAuth__JwtKey, PmiAuth__ClientId/ClientSecret/OpenIdConfigurationUrl, GoogleAuth__ClientId/ClientSecret, YandexAuth__ClientId/ClientSecret, VkIdAuth__ClientId/ClientSecret, OAuthServer__Signing*/Encryption* certificates
+
+  lf-mcpserver:
+    image: ghcr.io/toptuk/leanforgelms/mcpserver:latest
+    restart: unless-stopped
+    networks:
+      - leanforge-internal   # reach lf-courseservice via gRPC and lf-webapi for signing keys
+      - pmi_network          # reachable by the shared nginx-proxy (TLS terminates there)
+    depends_on:
+      lf-courseservice:
+        condition: service_started
+      lf-webapi:
+        condition: service_started
+    environment:
+      ASPNETCORE_ENVIRONMENT: Production
+      ASPNETCORE_HTTP_PORTS: "8080"
+      ASPNETCORE_FORWARDEDHEADERS_ENABLED: "true"
+      VIRTUAL_HOST: ${MCP_VIRTUAL_HOST:-mcp.lms.s-sidorov.ru}
+      VIRTUAL_PORT: "8080"
+      VIRTUAL_PROTO: http
+      DOTNET_SYSTEM_NET_HTTP_SOCKETSHTTPHANDLER_HTTP2UNENCRYPTEDSUPPORT: "1"
+      Services__lf-courseservice__http__0: "lf-courseservice:8080"
+      SENTRY_DSN: ${SENTRY_DSN:-}   # optional backend error monitoring; empty = Sentry disabled
+      # Must match lf-webapi's OAuthServer__Issuer / OAuthServer__McpResourceUrl exactly.
+      Mcp__Issuer: "https://${WEBAPI_VIRTUAL_HOST:-lms.s-sidorov.ru}/"
+      Mcp__ResourceUrl: "https://${MCP_VIRTUAL_HOST:-mcp.lms.s-sidorov.ru}/mcp"
+      # Signing keys are fetched over the internal network instead of through nginx-proxy.
+      Mcp__IssuerBackchannelUrl: "http://lf-webapi:8080"
