@@ -2,6 +2,7 @@ using LF.Application.Common.Interfaces;
 using LF.Application.Services.Course;
 using LF.Application.Services.Enrollment;
 using LF.Application.Services.Payment;
+using LF.Application.Services.OAuth;
 using LF.Application.Services.Promo;
 using LF.Application.Services.Scorm;
 using LF.Application.Services.Storage;
@@ -42,6 +43,20 @@ public static class DependencyInjection
         services.AddScoped<IStorageRepository, StorageRepository>();
 
         return services;
+    }
+
+    // OpenIddict core + EF Core stores (clients, authorizations, tokens) on AppDbContext. Requires
+    // AddInfrastructureDatabase; the host chains its own AddServer(...) configuration onto the result.
+    public static OpenIddictBuilder AddInfrastructureOpenIddictStores(this IServiceCollection services)
+    {
+        var builder = services.AddOpenIddict();
+        builder.AddCore(options => options.UseEntityFrameworkCore().UseDbContext<AppDbContext>());
+
+        services.TryAddSingleton(TimeProvider.System);
+        services.AddScoped<IOAuthClientRegistry, Services.OAuth.OpenIddictClientRegistry>();
+        services.AddScoped<IOAuthConsentStore, Services.OAuth.OpenIddictConsentStore>();
+
+        return builder;
     }
 
     public static IServiceCollection AddInfrastructureGrpcClient(this IServiceCollection services, string identityServiceAddress)

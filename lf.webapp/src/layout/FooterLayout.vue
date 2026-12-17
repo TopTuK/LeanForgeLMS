@@ -22,6 +22,9 @@
           <router-link :to="{ name: 'Cookies' }">
             {{ $t('footer.cookies') }}
           </router-link>
+          <router-link :to="{ name: 'McpInfo' }">
+            {{ $t('footer.mcp') }}
+          </router-link>
         </nav>
       </div>
     </div>

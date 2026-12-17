@@ -1,0 +1,26 @@
+<Project Sdk="Microsoft.NET.Sdk.Web">
+
+  <PropertyGroup>
+    <TargetFramework>net10.0</TargetFramework>
+    <Nullable>enable</Nullable>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <UserSecretsId>8b4c1f2e-7d3a-4e9b-a6c5-2f1d0e9b8a74</UserSecretsId>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\LeanForgeLMS.ServiceDefaults\LeanForgeLMS.ServiceDefaults.csproj" />
+    <ProjectReference Include="..\LF.Application\LF.Application.csproj" />
+    <ProjectReference Include="..\LF.Infrastructure\LF.Infrastructure.csproj" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <InternalsVisibleTo Include="LF.McpServerTests" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <PackageReference Include="ModelContextProtocol.AspNetCore" Version="2.4.1" />
+    <PackageReference Include="OpenIddict.Validation.AspNetCore" Version="7.10.1" />
+    <PackageReference Include="OpenIddict.Validation.SystemNetHttp" Version="7.10.1" />
+  </ItemGroup>
+
+</Project>

@@ -35,7 +35,8 @@
         "questions_unread": "Q&A, {count} unread",
         "schedule": "Schedule",
         "groups": "Groups",
-        "groups_unread": "Groups, {count} unread messages"
+        "groups_unread": "Groups, {count} unread messages",
+        "mcp": "MCP"
     },
     "footer": {
         "privacy": "Privacy policy",
@@ -45,9 +46,13 @@
         "explore": "Explore",
         "contact": "Contact",
         "settings": "Settings",
-        "email": "support{'@'}pmi.moscow"
+        "email": "support{'@'}pmi.moscow",
+        "mcp": "MCP for authors"
     },
     "login_view_title": "Student login — High Managers School",
+    "oauth_consent_view_title": "Connect an app — High Managers School",
+    "mcp_info_view_title": "MCP — High Managers School",
+    "mcp_connect_view_title": "Connect MCP — High Managers School",
     "courses_view_title": "Courses — High Managers School",
     "events_view_title": "Events — High Managers School",
     "certificates_view_title": "Certificates — High Managers School",
@@ -884,6 +889,80 @@
             "admin": "Administrator",
             "none": "No role"
         }
+    },
+    "mcpInfo": {
+        "eyebrow": "Course authoring",
+        "title": "Edit courses from your AI tools",
+        "intro": "Course authors can read and edit their courses from Claude, Cursor and VS Code. The app signs in with your school account and only works after you approve it.",
+        "whoTitle": "Who can connect",
+        "whoBody": "Instructors, course creators and administrators. A student account cannot connect, and an author who loses that role loses access the next time the app refreshes its sign-in.",
+        "canTitle": "What a connected app can do",
+        "can": [
+            "List your courses and open a course, chapter or lesson",
+            "Add and rename chapters",
+            "Add lessons and edit their text, quizzes, cards and tabs"
+        ],
+        "cannot": "A connected app cannot upload new images, video, audio or files. Those parts can only reuse media already uploaded in the course editor.",
+        "signIn": "Sign in",
+        "connect": "How to connect",
+        "studentsOnly": "Connecting an app is available to instructors, course creators and administrators."
+    },
+    "mcpConnect": {
+        "eyebrow": "MCP access",
+        "title": "Connect your app",
+        "intro": "Add the address below to Claude, Cursor or VS Code. The app will open the school sign-in and then ask you to approve access to your courses.",
+        "endpointLabel": "MCP address",
+        "stepsTitle": "Steps",
+        "steps": [
+            {
+                "title": "Add the address",
+                "body": "In your app, add a remote MCP server and paste the address above. Use the HTTP type, not a local command."
+            },
+            {
+                "title": "Sign in",
+                "body": "When the app opens the school, sign in with the instructor, course creator or administrator account that owns the courses."
+            },
+            {
+                "title": "Approve access",
+                "body": "On the consent screen, allow the app to view and edit your courses. You can deny it and nothing is connected."
+            },
+            {
+                "title": "Ask for your courses",
+                "body": "Back in the app, ask it to list your courses. Editing a published course emails enrolled students a digest of the changes."
+            }
+        ],
+        "clientsTitle": "In each app",
+        "cursor": {
+            "title": "Cursor",
+            "body": "Open Settings, then MCP, and add a new server. Choose the HTTP type and paste the address."
+        },
+        "claude": {
+            "title": "Claude",
+            "body": "Add a custom connector and paste the address as a remote MCP server."
+        },
+        "vscode": {
+            "title": "VS Code",
+            "body": "Add this to your user MCP configuration or to .vscode/mcp.json in a workspace. VS Code opens the school sign-in the first time a tool runs."
+        },
+        "toolsTitle": "What you can ask for",
+        "readTools": "Reading: list your courses, open a course, open a lesson, list categories, and read the rules for lesson parts.",
+        "writeTools": "Editing: add or rename a chapter, add a lesson with its parts, rename a lesson, replace every part of a lesson, or append parts.",
+        "limits": "New images, video, audio and files still have to be uploaded in the course editor. A lesson part can only point at media that is already there."
+    },
+    "oauthConsent": {
+        "eyebrow": "MCP access",
+        "title": "Connect {client}?",
+        "subtitle": "This app is asking to work with your courses on your behalf. It acts with your account and permissions.",
+        "scopesTitle": "It will be able to:",
+        "scopes": {
+            "coursesRead": "View the courses you author, including chapters, lessons and lesson content",
+            "coursesWrite": "Add and edit chapters, lessons and lesson parts in your courses"
+        },
+        "note": "Only approve apps you trust.",
+        "allow": "Allow",
+        "deny": "Deny",
+        "loading": "Loading request...",
+        "invalid": "This authorization request is invalid or has expired. Start the connection again from your app."
     },
     "login": {
         "eyebrow": "Student login",

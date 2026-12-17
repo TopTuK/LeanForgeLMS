@@ -5,6 +5,9 @@ import { i18n } from '@/i18n';
 
 const HomeView = () => import('@/views/HomeView.vue');
 const LoginView = () => import('@/views/LoginView.vue');
+const OAuthConsentView = () => import('@/views/OAuthConsentView.vue');
+const McpInfoView = () => import('@/views/McpInfoView.vue');
+const McpConnectView = () => import('@/views/McpConnectView.vue');
 const ContactView = () => import('@/views/ContactView.vue');
 const OfferView = () => import('@/views/OfferView.vue');
 const CookiePolicyView = () => import('@/views/CookiePolicyView.vue');
@@ -60,6 +63,37 @@ const routes = [
         meta: {
             title: 'login_view_title',
             requiresAuth: false,
+        }
+    },
+    {
+        // Reached from /connect/authorize, which already checked the session and author role.
+        path: '/oauth/consent',
+        name: 'OAuthConsent',
+        component: OAuthConsentView,
+        meta: {
+            title: 'oauth_consent_view_title',
+            requiresAuth: true,
+            roles: ['Instructor', 'CourseCreator', 'Admin'],
+        }
+    },
+    {
+        path: '/mcp',
+        name: 'McpInfo',
+        component: McpInfoView,
+        meta: {
+            title: 'mcp_info_view_title',
+            requiresAuth: false,
+            public: true,
+        }
+    },
+    {
+        path: '/mcp/connect',
+        name: 'McpConnect',
+        component: McpConnectView,
+        meta: {
+            title: 'mcp_connect_view_title',
+            requiresAuth: true,
+            roles: ['Instructor', 'CourseCreator', 'Admin'],
         }
     },
     {
@@ -477,8 +511,10 @@ router.beforeEach(async (to, from) => {
             if (!authStore.user) await authStore.fetchUser()
 
             if (!authStore.user || !to.meta.roles.includes(authStore.user.role)) {
-                console.log('Router::beforeEach: route requires role(s):', to.meta.roles, '. Redirecting to Courses')
-                return { name: 'Courses' }
+                // The public MCP page explains the feature to anyone who is not a course author.
+                const fallback = to.name === 'McpConnect' ? 'McpInfo' : 'Courses'
+                console.log('Router::beforeEach: route requires role(s):', to.meta.roles, '. Redirecting to', fallback)
+                return { name: fallback }
             }
         }
     }

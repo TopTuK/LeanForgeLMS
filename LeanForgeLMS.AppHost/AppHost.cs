@@ -140,6 +140,26 @@ var webApi = builder
     .WithReference(postgres)
     .WaitFor(postgres);
 
+// MCP server for course authoring. lf-webapi is its OAuth authorization server: tokens carry
+// lf-webapi's http URL as "iss" (MCP clients such as Node-based ones don't trust the dev HTTPS
+// certificate) and this server's /mcp URL as audience, so both sides get the same two values.
+var webApiHttp = webApi.GetEndpoint("http");
+var mcpServer = builder
+    .AddDotnetProject("lf-mcpserver", "../LF.McpServer/LF.McpServer.csproj")
+    .WithEnvironment("SENTRY_DSN", sentryDsn)
+    .WithReference(courseService)
+    .WaitForStart(courseService)
+    .WaitForStart(webApi);
+var mcpResourceUrl = ReferenceExpression.Create($"{mcpServer.GetEndpoint("http").Property(EndpointProperty.Url)}/mcp");
+var oauthIssuer = ReferenceExpression.Create($"{webApiHttp.Property(EndpointProperty.Url)}/");
+
+mcpServer
+    .WithEnvironment("Mcp__Issuer", oauthIssuer)
+    .WithEnvironment("Mcp__ResourceUrl", mcpResourceUrl);
+webApi
+    .WithEnvironment("OAuthServer__Issuer", oauthIssuer)
+    .WithEnvironment("OAuthServer__McpResourceUrl", mcpResourceUrl);
+
 if (tunnelEnabled)
 {
     // The gRPC hosts are Http2-only, so their /health endpoint rejects Aspire's HTTP/1.1 readiness

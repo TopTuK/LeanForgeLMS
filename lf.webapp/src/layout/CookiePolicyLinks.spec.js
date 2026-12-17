@@ -22,5 +22,7 @@ describe.each([
 
     expect(getByRole('link', { name: 'Cookie policy' }))
       .toHaveAttribute('data-route-name', 'Cookies');
+    expect(getByRole('link', { name: 'MCP for authors' }))
+      .toHaveAttribute('data-route-name', 'McpInfo');
   });
 });
