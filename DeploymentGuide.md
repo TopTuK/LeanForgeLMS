@@ -515,7 +515,7 @@ Caveats:
 | MCP clients are signed out after every API restart | An `OAuthServer__*CertificatePath` setting is blank, so the API fell back to ephemeral keys. Check `lf-webapi` logs for that warning, then confirm the four `OAuthServer__*Certificate*` secrets and re-run the env sync |
 | `lf-webapi` exits on startup with a certificate error | A certificate path is set but the PFX is missing, unreadable by UID 1654, or the password is wrong. Restore the file under `oauth-keys/` and re-apply the §4 ownership and permissions |
 | MCP client cannot discover the authorization server | `MCP_VIRTUAL_HOST` shares the API hostname, so the SPA answers `/.well-known/...`. Give MCP its own DNS name |
-| `lf-mcpserver` logs JWKS / discovery failures | `Mcp__Issuer` must equal `OAuthServer__Issuer`, and `Mcp__IssuerBackchannelUrl` must be `http://lf-webapi:8080` (the public issuer is not reachable on `leanforge-internal`) |
+| `lf-mcpserver` logs JWKS / discovery failures | `Mcp__Issuer` must equal `OAuthServer__Issuer`, and `Mcp__IssuerBackchannelUrl` must be `http://lf-webapi:8080` (the public issuer is not reachable on `leanforge-internal`). Discovery must advertise JWKS on the public issuer, not `https://lf-webapi:8080` |
 | MCP returns 401 for a signed-in author | The token `aud` must be `https://<MCP_VIRTUAL_HOST>/mcp`. A demoted author keeps the current access token until it expires; the next refresh is refused |
 
 Useful commands:

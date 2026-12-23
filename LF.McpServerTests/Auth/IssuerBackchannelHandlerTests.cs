@@ -16,10 +16,10 @@ public class IssuerBackchannelHandlerTests
         }
     }
 
-    private static async Task<HttpRequestMessage> SendAsync(string url)
+    private static async Task<HttpRequestMessage> SendAsync(string url, string issuer = "https://lms.example.com/")
     {
         var inner = new CapturingHandler();
-        var handler = new IssuerBackchannelHandler(new Uri("https://lms.example.com/"), new Uri("http://lf-webapi:8080"))
+        var handler = new IssuerBackchannelHandler(new Uri(issuer), new Uri("http://lf-webapi:8080"))
         {
             InnerHandler = inner,
         };
@@ -34,6 +34,31 @@ public class IssuerBackchannelHandlerTests
         var request = await SendAsync("https://lms.example.com/.well-known/jwks?x=1");
 
         Assert.Equal("http://lf-webapi:8080/.well-known/jwks?x=1", request.RequestUri!.AbsoluteUri);
+        Assert.Equal("lms.example.com", request.Headers.Host);
+        Assert.Equal(["https"], request.Headers.GetValues("X-Forwarded-Proto"));
+    }
+
+    [Fact]
+    public async Task IssuerRequests_KeepANonDefaultIssuerPortOnHost()
+    {
+        var request = await SendAsync(
+            "http://localhost:8081/.well-known/openid-configuration",
+            issuer: "http://localhost:8081/");
+
+        Assert.Equal("http://lf-webapi:8080/.well-known/openid-configuration", request.RequestUri!.AbsoluteUri);
+        Assert.Equal("localhost:8081", request.Headers.Host);
+        Assert.Equal(["http"], request.Headers.GetValues("X-Forwarded-Proto"));
+    }
+
+    [Theory]
+    [InlineData("https://lf-webapi:8080/.well-known/jwks")]
+    [InlineData("http://lf-webapi:8080/.well-known/jwks")]
+    public async Task LeakedBackchannelRequests_AreRewrittenOntoThePublicIssuer(string url)
+    {
+        var request = await SendAsync(url);
+
+        Assert.Equal("http://lf-webapi:8080/.well-known/jwks", request.RequestUri!.AbsoluteUri);
+        Assert.Equal("lms.example.com", request.Headers.Host);
         Assert.Equal(["https"], request.Headers.GetValues("X-Forwarded-Proto"));
     }
 
@@ -46,6 +71,7 @@ public class IssuerBackchannelHandlerTests
         var request = await SendAsync(url);
 
         Assert.Equal(url, request.RequestUri!.AbsoluteUri);
+        Assert.NotEqual("lms.example.com", request.Headers.Host);
         Assert.False(request.Headers.Contains("X-Forwarded-Proto"));
     }
 }
