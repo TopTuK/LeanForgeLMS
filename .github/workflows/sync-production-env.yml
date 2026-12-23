@@ -57,6 +57,10 @@ jobs:
           Robokassa__MerchantLogin: ${{ secrets.Robokassa__MerchantLogin }}
           Robokassa__Password1: ${{ secrets.Robokassa__Password1 }}
           Robokassa__Password2: ${{ secrets.Robokassa__Password2 }}
+          OAuthServer__SigningCertificatePath: ${{ secrets.OAuthServer__SigningCertificatePath }}
+          OAuthServer__SigningCertificatePassword: ${{ secrets.OAuthServer__SigningCertificatePassword }}
+          OAuthServer__EncryptionCertificatePath: ${{ secrets.OAuthServer__EncryptionCertificatePath }}
+          OAuthServer__EncryptionCertificatePassword: ${{ secrets.OAuthServer__EncryptionCertificatePassword }}
           # --- optional secrets (blank allowed) ---
           Unleash__ApiKey: ${{ secrets.Unleash__ApiKey }}
           SENTRY_DSN: ${{ secrets.SENTRY_DSN }}
@@ -69,6 +73,7 @@ jobs:
           POSTGRES_USER: ${{ vars.POSTGRES_USER || 'leanforge' }}
           POSTGRES_DB: ${{ vars.POSTGRES_DB || 'leanforge' }}
           WEBAPI_VIRTUAL_HOST: ${{ vars.WEBAPI_VIRTUAL_HOST || 'lms.s-sidorov.ru' }}
+          MCP_VIRTUAL_HOST: ${{ vars.MCP_VIRTUAL_HOST || 'lms-mcp.s-sidorov.ru' }}
           WEBAPI_HOST_PORT: ${{ vars.WEBAPI_HOST_PORT || '8085' }}
           UNLEASH_API_URL: ${{ vars.UNLEASH_API_URL || 'https://features.s-sidorov.ru/api/' }}
           VkIdAuth__ClientId: ${{ vars.VkIdAuth__ClientId || '54791326' }}
@@ -132,8 +137,14 @@ jobs:
             opt SENTRY_DSN
             echo ""
             req WEBAPI_VIRTUAL_HOST
+            req MCP_VIRTUAL_HOST
             req UNLEASH_API_URL
             opt Unleash__ApiKey
+            echo ""
+            req OAuthServer__SigningCertificatePath
+            req OAuthServer__SigningCertificatePassword
+            req OAuthServer__EncryptionCertificatePath
+            req OAuthServer__EncryptionCertificatePassword
             echo ""
             opt Smtp__Host
             req Smtp__Port
