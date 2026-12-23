@@ -106,7 +106,7 @@ jobs:
           context: .
           file: ./LF.WebApi/Dockerfile
           build-args: |
-            VITE_MCP_RESOURCE_URL=https://${{ vars.MCP_VIRTUAL_HOST || 'mcp.lms.s-sidorov.ru' }}/mcp
+            VITE_MCP_RESOURCE_URL=https://${{ vars.MCP_VIRTUAL_HOST || 'lms-mcp.s-sidorov.ru' }}/mcp
           push: true
           tags: |
             ${{ env.IMAGE_PREFIX }}/webapi:latest
