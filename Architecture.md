@@ -445,7 +445,7 @@ with `UseOpenIddict()` and migrated by `LF.IdentityService` like every other tab
 issuer is the API's HTTP address, because several MCP clients reject the dev HTTPS
 certificate. In Docker the public issuer is not reachable from the MCP container, so
 `Mcp:IssuerBackchannelUrl` (`http://lf-webapi:8080`) redirects discovery and JWKS fetches
-onto the internal network and forwards the issuer's scheme. Outside Development the API
+onto the internal network, presents the public issuer host, and forwards the issuer's scheme. Outside Development the API
 refuses plain HTTP unless `X-Forwarded-Proto` says https or `OAuthServer:AllowInsecureHttp`
 is set (local `docker-compose.yml` only). Production signs with two PFX files
 (signing and encryption). If a path setting is blank, the keys are ephemeral and every

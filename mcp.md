@@ -63,7 +63,7 @@ These values are set in `docker-compose.yml` and must stay in pairs. The token's
 | `Mcp__ResourceUrl` | `http://localhost:8082/mcp` |
 | `Mcp__IssuerBackchannelUrl` | `http://lf-webapi:8080` |
 
-`Mcp__IssuerBackchannelUrl` is how the MCP container fetches signing keys. `localhost:8081` is the host, not the container, so discovery goes to `lf-webapi` on the internal network instead.
+`Mcp__IssuerBackchannelUrl` is how the MCP container fetches signing keys. `localhost:8081` is the host, not the container, so discovery goes to `lf-webapi` on the internal network instead. Those requests keep the public issuer `Host` so the discovery document still advertises JWKS on the issuer URL.
 
 Point a client at `http://localhost:8082/mcp` and sign in as in step 2.
 
