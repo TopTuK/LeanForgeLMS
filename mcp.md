@@ -73,10 +73,10 @@ The address shown on the SPA's `/mcp/connect` page is baked in when the SPA is b
 
 The deploy workflow builds `ghcr.io/toptuk/leanforgelms/mcpserver` and `docker-compose.production.yml` runs it behind the shared nginx-proxy.
 
-1. Add a DNS record for `MCP_VIRTUAL_HOST`. The default is `mcp.lms.s-sidorov.ru`. nginx-proxy terminates TLS for that host and forwards plain HTTP to the container. The MCP host cannot share the API's domain under `/mcp`, because the SPA would answer the discovery URL.
+1. Add a DNS record for `MCP_VIRTUAL_HOST`. The default is `lms-mcp.s-sidorov.ru`. The shared certificate is a wildcard for `*.s-sidorov.ru`, which covers one subdomain level, so the MCP host stays at that one level. nginx-proxy terminates TLS for that host and forwards plain HTTP to the container. The MCP host cannot share the API's domain under `/mcp`, because the SPA would answer the discovery URL. The nginx-proxy files for this host are in `DeploymentGuide.md`.
 2. Set the pair of public URLs. With the defaults they are:
    - `OAuthServer__Issuer` = `https://lms.s-sidorov.ru/`
-   - `OAuthServer__McpResourceUrl` = `https://mcp.lms.s-sidorov.ru/mcp`
+   - `OAuthServer__McpResourceUrl` = `https://lms-mcp.s-sidorov.ru/mcp`
    - `Mcp__Issuer` and `Mcp__ResourceUrl` repeat those two values.
    - `Mcp__IssuerBackchannelUrl` = `http://lf-webapi:8080`
 3. Create two certificates and mount them. These are not the site's TLS certificate (nginx-proxy already has that). OpenIddict uses one certificate to sign access tokens and a second to encrypt refresh tokens and authorization codes. Both must be PKCS#12 (`.pfx`) files that contain the private key. Self-signed is enough: browsers never see them. Aspire and `dotnet run` in Development generate their own dev certificates, so this step is for Docker and production only.
@@ -126,7 +126,9 @@ OAuthServer__EncryptionCertificatePassword=...
 ```
 
 4. Deploy as usual (`DeploymentGuide.md`). `LF.IdentityService` applies the OpenIddict migration on startup.
-5. Authors connect to `https://mcp.lms.s-sidorov.ru/mcp`. The same address is shown on `/mcp/connect`.
+5. Authors connect to `https://lms-mcp.s-sidorov.ru/mcp`. The same address is shown on `/mcp/connect`.
+
+Store the four `OAuthServer__*Certificate*` values as repository secrets with those exact names. `Manual sync production .env` writes them into the server `.env` and refuses to run when any of them is missing.
 
 Leave `OAuthServer__AllowInsecureHttp` unset in production. nginx-proxy sends `X-Forwarded-Proto: https`, and the API trusts that header.
 

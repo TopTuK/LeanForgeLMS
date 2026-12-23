@@ -201,7 +201,7 @@ services:
       Unleash__ApiUrl: ${UNLEASH_API_URL:-https://features.s-sidorov.ru/api/}
       # OAuth authorization server for lf-mcpserver's MCP clients.
       OAuthServer__Issuer: "https://${WEBAPI_VIRTUAL_HOST:-lms.s-sidorov.ru}/"
-      OAuthServer__McpResourceUrl: "https://${MCP_VIRTUAL_HOST:-mcp.lms.s-sidorov.ru}/mcp"
+      OAuthServer__McpResourceUrl: "https://${MCP_VIRTUAL_HOST:-lms-mcp.s-sidorov.ru}/mcp"
     volumes:
       # PFX files referenced by OAuthServer__SigningCertificatePath/EncryptionCertificatePath in .env.
       # Without them tokens are signed with ephemeral keys and every restart signs MCP clients out.
@@ -224,7 +224,7 @@ services:
       ASPNETCORE_ENVIRONMENT: Production
       ASPNETCORE_HTTP_PORTS: "8080"
       ASPNETCORE_FORWARDEDHEADERS_ENABLED: "true"
-      VIRTUAL_HOST: ${MCP_VIRTUAL_HOST:-mcp.lms.s-sidorov.ru}
+      VIRTUAL_HOST: ${MCP_VIRTUAL_HOST:-lms-mcp.s-sidorov.ru}
       VIRTUAL_PORT: "8080"
       VIRTUAL_PROTO: http
       DOTNET_SYSTEM_NET_HTTP_SOCKETSHTTPHANDLER_HTTP2UNENCRYPTEDSUPPORT: "1"
@@ -232,6 +232,6 @@ services:
       SENTRY_DSN: ${SENTRY_DSN:-}   # optional backend error monitoring; empty = Sentry disabled
       # Must match lf-webapi's OAuthServer__Issuer / OAuthServer__McpResourceUrl exactly.
       Mcp__Issuer: "https://${WEBAPI_VIRTUAL_HOST:-lms.s-sidorov.ru}/"
-      Mcp__ResourceUrl: "https://${MCP_VIRTUAL_HOST:-mcp.lms.s-sidorov.ru}/mcp"
+      Mcp__ResourceUrl: "https://${MCP_VIRTUAL_HOST:-lms-mcp.s-sidorov.ru}/mcp"
       # Signing keys are fetched over the internal network instead of through nginx-proxy.
       Mcp__IssuerBackchannelUrl: "http://lf-webapi:8080"
