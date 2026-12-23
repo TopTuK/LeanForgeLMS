@@ -1058,7 +1058,7 @@ docker compose up --build
 prebuilt images from `ghcr.io/toptuk/leanforgelms/*`. `lf-webapi` and `lf-mcpserver` also join
 the external `pmi_network`, where a shared nginx-proxy terminates TLS (`VIRTUAL_HOST`).
 `lf-webapi` publishes only on loopback; `lf-mcpserver` is reached only through the proxy, at
-`https://<MCP_VIRTUAL_HOST>/mcp` (default `mcp.lms.s-sidorov.ru`). Deployment is the manual
+`https://<MCP_VIRTUAL_HOST>/mcp` (default `lms-mcp.s-sidorov.ru`). Deployment is the manual
 GitHub Actions workflow `deploy-production.yml`:
 1. Run the backend tests and the webapp lint, tests and build.
 2. Build and push the service images, including `mcpserver`.

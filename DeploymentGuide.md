@@ -51,12 +51,17 @@ container has no database and no MinIO. Every tool is a gRPC call to `lf-courses
 token checks use the API's discovery document and JWKS, fetched over the internal network
 (`Mcp__IssuerBackchannelUrl=http://lf-webapi:8080`).
 
-It needs its **own hostname**. The default is `mcp.lms.s-sidorov.ru`
+It needs its **own hostname**. The default is `lms-mcp.s-sidorov.ru`
 (`MCP_VIRTUAL_HOST`). It cannot live on the API host under `/mcp`: the SPA fallback would
 answer `/mcp` and the protected-resource metadata at
 `/.well-known/oauth-protected-resource/mcp`. nginx-proxy terminates TLS for that host the same way it does
 for the site (`VIRTUAL_HOST` / `VIRTUAL_PORT` / `VIRTUAL_PROTO`, and
 `ASPNETCORE_FORWARDEDHEADERS_ENABLED=true` so OpenIddict sees `https`).
+
+The shared site certificate is a wildcard for `*.s-sidorov.ru`. That wildcard covers one
+subdomain level, so it matches `lms.s-sidorov.ru` and `lms-mcp.s-sidorov.ru`, and it does
+not match a two-level name such as `mcp.lms.s-sidorov.ru`. Keep the MCP hostname at one
+level under `s-sidorov.ru` so nginx-proxy can reuse `s-sidorov.ru.{crt,key}`.
 
 Who can connect, which tools exist, and how a client registers are in
 [`mcp.md`](./mcp.md) and [Architecture.md](./Architecture.md#mcp-course-authoring). Short
@@ -91,6 +96,27 @@ proxy_buffers 16 16k;
 proxy_busy_buffers_size 64k;
 ```
 
+The MCP vhost needs its own proxy files, because nginx would otherwise buffer the streaming
+`/mcp` response and close a long-lived client connection. Create
+`vhost.d/lms-mcp.s-sidorov.ru` with the same certificate and TLS settings as the LMS vhost:
+
+```nginx
+ssl_certificate /etc/nginx/certs/s-sidorov.ru.crt;
+ssl_certificate_key /etc/nginx/certs/s-sidorov.ru.key;
+ssl_protocols TLSv1.2 TLSv1.3;
+add_header Strict-Transport-Security "max-age=31536000" always;
+```
+
+And `vhost.d/lms-mcp.s-sidorov.ru_location`:
+
+```nginx
+proxy_buffering off;
+proxy_read_timeout 3600s;
+proxy_send_timeout 3600s;
+```
+
+Reload nginx-proxy after adding those files.
+
 ---
 
 ## 2. Prerequisites
@@ -104,7 +130,7 @@ proxy_busy_buffers_size 64k;
 - Disk for two named volumes: `leanforge-postgres-data`, `leanforge-minio-data`
 
 **DNS** — an A record for the public hostname (default `lms.s-sidorov.ru`) and a second A
-record for the MCP hostname (default `mcp.lms.s-sidorov.ru`), both pointing at the server.
+record for the MCP hostname (default `lms-mcp.s-sidorov.ru`), both pointing at the server.
 
 **External services to have ready before the first deploy**
 
@@ -158,7 +184,7 @@ Values reach the apps through ASP.NET Core's double-underscore convention
 | `SENTRY_DSN` | No | Blank disables Sentry |
 | `WEBAPI_VIRTUAL_HOST` | No | Defaults to `lms.s-sidorov.ru`. Also the OAuth issuer (`https://<host>/`) |
 | `WEBAPI_HOST_PORT` | No | Loopback debug port, default `8085` |
-| `MCP_VIRTUAL_HOST` | No | MCP hostname, default `mcp.lms.s-sidorov.ru`. Resource URL is `https://<host>/mcp` |
+| `MCP_VIRTUAL_HOST` | No | MCP hostname, default `lms-mcp.s-sidorov.ru`. Resource URL is `https://<host>/mcp` |
 | `OAuthServer__SigningCertificatePath` / `__SigningCertificatePassword` | **Yes, for MCP** | PFX inside the container, normally `/app/oauth-keys/signing.pfx` |
 | `OAuthServer__EncryptionCertificatePath` / `__EncryptionCertificatePassword` | **Yes, for MCP** | Second PFX, normally `/app/oauth-keys/encryption.pfx` |
 
@@ -209,6 +235,8 @@ Name each secret **exactly** as the `.env` key (names are case-insensitive):
 | `YandexAuth__ClientId` / `YandexAuth__ClientSecret` | same |
 | `VkIdAuth__ClientSecret` | same |
 | `Robokassa__MerchantLogin` / `Robokassa__Password1` / `Robokassa__Password2` | same |
+| `OAuthServer__SigningCertificatePath` / `OAuthServer__SigningCertificatePassword` | same. Path is the in-container path, normally `/app/oauth-keys/signing.pfx` |
+| `OAuthServer__EncryptionCertificatePath` / `OAuthServer__EncryptionCertificatePassword` | same. Path is the in-container path, normally `/app/oauth-keys/encryption.pfx` |
 
 **Optional secrets** — may be unset/blank: `Unleash__ApiKey` (blank ⇒ all flags off ⇒
 self-enrollment disabled), `SENTRY_DSN` (blank ⇒ Sentry off).
@@ -226,16 +254,11 @@ default, so you only set the ones you want to override:
 | `Robokassa__HashAlgorithm` | `SHA256` |
 | `Robokassa__IsTest` | `false` |
 | `Robokassa__SuccessUrl` / `Robokassa__FailUrl` | `https://lms.s-sidorov.ru/payments/{success,fail}` |
-| `MCP_VIRTUAL_HOST` | `mcp.lms.s-sidorov.ru` |
+| `MCP_VIRTUAL_HOST` | `lms-mcp.s-sidorov.ru` |
 
-**Not written by this workflow today:** `OAuthServer__SigningCertificatePath`,
-`OAuthServer__SigningCertificatePassword`, `OAuthServer__EncryptionCertificatePath`,
-`OAuthServer__EncryptionCertificatePassword`. The compose file reads them from `.env`, and a
-sync **replaces** `.env`, so a hand-added certificate line disappears on the next run. Until
-those four secrets are added to the workflow, keep a copy of the lines and put them back
-after a sync (or the API signs MCP tokens with keys that vanish on restart). `MCP_VIRTUAL_HOST`
-is safe to omit when the default hostname is the one in DNS: the compose file already
-defaults it. The deploy workflow reads the `MCP_VIRTUAL_HOST` repository variable when
+The four `OAuthServer__*Certificate*` secrets are required. A sync fails and leaves the
+server `.env` untouched when any of them is missing, so the persistent signing keys stay in
+place. The deploy workflow reads the `MCP_VIRTUAL_HOST` repository variable when
 building the `lf-webapi` image, to bake
 the MCP address into the SPA's `/mcp/connect` page (`VITE_MCP_RESOURCE_URL`), so a changed
 hostname needs a new image build, not only a `.env` sync.
@@ -269,7 +292,8 @@ mkdir -p oauth-keys
 # (UID 1654, APP_UID of the .NET images) read them; other users still get nothing
 sudo chown -R 1654:"$(id -g)" oauth-keys
 chmod 750 oauth-keys && chmod 640 oauth-keys/*.pfx
-# finally set the four OAuthServer__*Certificate* lines in .env (see §3)
+# finally store the four OAuthServer__*Certificate* values as repository secrets
+# and run "Manual sync production .env" (see §3.1), or set those lines in .env by hand
 ```
 
 Nothing else is needed: the compose file creates its own networks and volumes, database
@@ -428,7 +452,7 @@ curl -si http://127.0.0.1:8085/api/platform/config   # 401 when anonymous — th
 
 # 6. OAuth discovery and the MCP endpoint (through the proxy, once DNS and TLS exist)
 curl -si https://lms.s-sidorov.ru/.well-known/oauth-authorization-server | head -n 1   # 200
-curl -si https://mcp.lms.s-sidorov.ru/mcp | head -n 5
+curl -si https://lms-mcp.s-sidorov.ru/mcp | head -n 5
 # 401, and WWW-Authenticate names .../.well-known/oauth-protected-resource/mcp
 ```
 
@@ -488,7 +512,7 @@ Caveats:
 | Compose exits with `Set X in .env` | A required variable is unset; compose fails fast by design. If `.env` is managed by the sync workflow ([§3.1](#31-syncing-env-from-github-actions)), add the missing secret/variable and re-run it |
 | `.env` on the server looks stale after rotating a secret | Re-run `Manual sync production .env`, then `docker compose -f docker-compose.production.yml up -d`. Previous files are kept as `.env.bak.<timestamp>` in the deploy directory |
 | Sync workflow fails at *Render .env* with `required secret … is not set` | That repository secret is missing/empty; the server `.env` is left untouched |
-| MCP clients are signed out after every API restart | An `OAuthServer__*CertificatePath` setting is blank, e.g. a sync replaced `.env` and dropped the `OAuthServer__*Certificate*` lines. Check `lf-webapi` logs for the ephemeral-key warning |
+| MCP clients are signed out after every API restart | An `OAuthServer__*CertificatePath` setting is blank, so the API fell back to ephemeral keys. Check `lf-webapi` logs for that warning, then confirm the four `OAuthServer__*Certificate*` secrets and re-run the env sync |
 | `lf-webapi` exits on startup with a certificate error | A certificate path is set but the PFX is missing, unreadable by UID 1654, or the password is wrong. Restore the file under `oauth-keys/` and re-apply the §4 ownership and permissions |
 | MCP client cannot discover the authorization server | `MCP_VIRTUAL_HOST` shares the API hostname, so the SPA answers `/.well-known/...`. Give MCP its own DNS name |
 | `lf-mcpserver` logs JWKS / discovery failures | `Mcp__Issuer` must equal `OAuthServer__Issuer`, and `Mcp__IssuerBackchannelUrl` must be `http://lf-webapi:8080` (the public issuer is not reachable on `leanforge-internal`) |
