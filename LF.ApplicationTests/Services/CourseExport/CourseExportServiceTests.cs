@@ -5,6 +5,7 @@ using LF.Application.Common.Exceptions;
 using LF.Application.Common.Interfaces;
 using LF.Application.ModelDto.Course;
 using LF.Application.ModelDto.Enrollment;
+using LF.Application.Services.CourseAuthoring;
 using LF.Application.Services.CourseExport;
 using LF.Application.Services.EnrollmentLearning;
 using Microsoft.Extensions.Logging.Abstractions;
@@ -17,8 +18,11 @@ public class CourseExportServiceTests
 {
     private const int StudentId = 7;
     private const int EnrollmentId = 42;
+    private const int CourseId = 9;
+    private const int CreatorId = 7;
 
     private readonly Mock<IEnrollmentLearningService> _learning = new();
+    private readonly Mock<ICourseAuthoringService> _authoring = new();
     private readonly Mock<IFileStorageService> _storage = new();
     private readonly Mock<ICoursePdfRenderer> _renderer = new();
     private CourseDocument? _rendered;
@@ -38,6 +42,7 @@ public class CourseExportServiceTests
         return new CourseExportService(
             NullLogger<CourseExportService>.Instance,
             _learning.Object,
+            _authoring.Object,
             dbContext.Object,
             _storage.Object,
             _renderer.Object,
@@ -106,6 +111,130 @@ public class CourseExportServiceTests
         // Act / Assert
         await Assert.ThrowsAsync<CourseUnavailableException>(
             () => service.ExportEnrollmentPdfAsync(EnrollmentId, StudentId, false, "ru", TestContext.Current.CancellationToken));
+    }
+
+    private void SetupCourse(CourseDetailDto? course, bool isAdmin = false)
+        => _authoring.Setup(s => s.GetCourseAsync(CourseId, CreatorId, isAdmin)).ReturnsAsync(course);
+
+    private static CourseDetailDto AuthoredCourse(bool isPublished, params ChapterDto[] chapters) => new()
+    {
+        Id = CourseId,
+        Title = "Основы C#: курс",
+        Description = "<p>Описание</p>",
+        IsPublished = isPublished,
+        Chapters = chapters,
+    };
+
+    private static ChapterDto AuthoredChapter(string title, int sortOrder, params LessonDto[] lessons)
+        => new() { Title = title, SortOrder = sortOrder, Lessons = lessons };
+
+    private static LessonDto AuthoredLesson(string title, int sortOrder, params LessonPartDto[] parts)
+        => new() { Title = title, SortOrder = sortOrder, Parts = parts };
+
+    [Fact]
+    public async Task ExportCoursePdfAsync_MissingCourse_ReturnsNull()
+    {
+        // Arrange
+        SetupCourse(null);
+        var service = CreateService();
+
+        // Act
+        var result = await service.ExportCoursePdfAsync(CourseId, CreatorId, false, "ru", TestContext.Current.CancellationToken);
+
+        // Assert
+        Assert.Null(result);
+        _renderer.Verify(r => r.Render(It.IsAny<CourseDocument>()), Times.Never);
+    }
+
+    [Fact]
+    public async Task ExportCoursePdfAsync_NotTheCreator_PropagatesAuthorizationExceptionWithoutRendering()
+    {
+        // Arrange
+        _authoring.Setup(s => s.GetCourseAsync(CourseId, CreatorId, false))
+            .ThrowsAsync(new CourseAuthorizationException("not yours"));
+        var service = CreateService();
+
+        // Act / Assert
+        await Assert.ThrowsAsync<CourseAuthorizationException>(
+            () => service.ExportCoursePdfAsync(CourseId, CreatorId, false, "ru", TestContext.Current.CancellationToken));
+        _renderer.Verify(r => r.Render(It.IsAny<CourseDocument>()), Times.Never);
+    }
+
+    [Fact]
+    public async Task ExportCoursePdfAsync_Admin_PassesTheAdminFlagToTheAuthoringGate()
+    {
+        // Arrange
+        SetupCourse(AuthoredCourse(false), isAdmin: true);
+        var service = CreateService();
+
+        // Act
+        await service.ExportCoursePdfAsync(CourseId, CreatorId, true, "ru", TestContext.Current.CancellationToken);
+
+        // Assert
+        _authoring.Verify(s => s.GetCourseAsync(CourseId, CreatorId, true), Times.Once);
+        _renderer.Verify(r => r.Render(It.IsAny<CourseDocument>()), Times.Once);
+    }
+
+    [Fact]
+    public async Task ExportCoursePdfAsync_BuildsTheWholeCourseWithoutAStudent()
+    {
+        // Arrange
+        SetupCourse(AuthoredCourse(false,
+            AuthoredChapter("Second", 2, AuthoredLesson("B2", 2), AuthoredLesson("B1", 1)),
+            AuthoredChapter("First", 1, AuthoredLesson("A1", 1))));
+        var service = CreateService();
+
+        // Act
+        var result = await service.ExportCoursePdfAsync(CourseId, CreatorId, false, "ru", TestContext.Current.CancellationToken);
+
+        // Assert
+        Assert.NotNull(result);
+        Assert.Equal("Основы-C#-курс.pdf", result.FileName);
+        Assert.NotNull(_rendered);
+        Assert.Equal("Основы C#: курс", _rendered.Title);
+        Assert.Equal(string.Empty, _rendered.StudentName);
+        Assert.Equal(["First", "Second"], _rendered.Chapters.Select(c => c.Title));
+        Assert.Equal(["B1", "B2"], _rendered.Chapters[1].Lessons.Select(l => l.Title));
+        Assert.IsType<ParagraphBlock>(Assert.Single(_rendered.Description));
+    }
+
+    [Fact]
+    public async Task ExportCoursePdfAsync_LessonPartsAndLegacyContent_AreReadLikeTheStudentExport()
+    {
+        // Arrange
+        SetupCourse(AuthoredCourse(false, AuthoredChapter("Ch", 1,
+            AuthoredLesson("New", 1, new LessonPartDto { PartType = LessonPartType.Text, SortOrder = 1, Html = "<p>Intro</p>" }),
+            new LessonDto { Title = "Old", SortOrder = 2, Content = "<h2>Legacy</h2>" })));
+        var service = CreateService();
+
+        // Act
+        await service.ExportCoursePdfAsync(CourseId, CreatorId, false, "en", TestContext.Current.CancellationToken);
+
+        // Assert
+        var lessons = _rendered!.Chapters[0].Lessons;
+        Assert.Equal(["New", "Old"], lessons.Select(l => l.Title));
+        Assert.IsType<ParagraphBlock>(Assert.Single(lessons[0].Blocks));
+        Assert.IsType<HeadingBlock>(Assert.Single(lessons[1].Blocks));
+    }
+
+    [Theory]
+    [InlineData("en", false, "Draft")]
+    [InlineData("ru", false, "Черновик")]
+    [InlineData(null, false, "Черновик")]
+    [InlineData("ru", true, null)]
+    [InlineData("en", true, null)]
+    public async Task ExportCoursePdfAsync_WatermarksOnlyUnpublishedCourses(string? language, bool isPublished, string? expectedWatermark)
+    {
+        // Arrange
+        SetupCourse(AuthoredCourse(isPublished));
+        var service = CreateService();
+
+        // Act
+        await service.ExportCoursePdfAsync(CourseId, CreatorId, false, language, TestContext.Current.CancellationToken);
+
+        // Assert
+        Assert.NotNull(_rendered);
+        Assert.Equal(expectedWatermark, _rendered.Watermark);
     }
 
     [Fact]

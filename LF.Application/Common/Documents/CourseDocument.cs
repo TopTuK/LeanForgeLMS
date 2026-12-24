@@ -2,13 +2,15 @@ namespace LF.Application.Common.Documents;
 
 // Framework-free description of a printable course. Built by the Application layer, drawn by an
 // ICoursePdfRenderer in Infrastructure, so no PDF library type ever leaks into the use case.
+// Watermark is localized by the caller and drawn on every page; null for a regular export.
 public sealed record CourseDocument(
     string Title,
     IReadOnlyList<DocumentBlock> Description,
     string StudentName,
     DateTimeOffset ExportedAt,
     CourseDocumentLabels Labels,
-    IReadOnlyList<DocumentChapter> Chapters);
+    IReadOnlyList<DocumentChapter> Chapters,
+    string? Watermark = null);
 
 // Already localized and formatted by the caller; the renderer prints them verbatim.
 public sealed record CourseDocumentLabels(

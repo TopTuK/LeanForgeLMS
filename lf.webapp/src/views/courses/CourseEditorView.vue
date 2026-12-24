@@ -8,6 +8,7 @@ import {
   ChevronDown,
   ChevronRight,
   Eye,
+  FileDown,
   FileText,
   FolderOpen,
   GripVertical,
@@ -29,6 +30,7 @@ import {
   removeLesson,
   publishCourse,
   updateCourse,
+  downloadCoursePreviewPdf,
 } from '@/services/courseService';
 import StudioShell from '@/components/courses/studio/StudioShell.vue';
 import StudioButton from '@/components/courses/studio/StudioButton.vue';
@@ -36,7 +38,7 @@ import StudioIconButton from '@/components/courses/studio/StudioIconButton.vue';
 import StudioConfirmDialog from '@/components/courses/studio/StudioConfirmDialog.vue';
 import StudioPromptDialog from '@/components/courses/studio/StudioPromptDialog.vue';
 
-const { t } = useI18n();
+const { t, locale } = useI18n();
 const route = useRoute();
 const router = useRouter();
 const courseId = Number(route.params.id);
@@ -47,6 +49,7 @@ const notFound = ref(false);
 const forbidden = ref(false);
 const errorMessage = ref('');
 const publishing = ref(false);
+const downloadingPdf = ref(false);
 const reordering = ref(false);
 const coverImageUrl = ref('');
 
@@ -331,6 +334,21 @@ async function publish() {
   publishing.value = false;
 }
 
+// Not a runMutation: the export returns a file, not the course, so there is nothing to reload.
+async function downloadPdf() {
+  if (downloadingPdf.value) return;
+
+  downloadingPdf.value = true;
+  errorMessage.value = '';
+  try {
+    await downloadCoursePreviewPdf(courseId, locale.value);
+  } catch {
+    errorMessage.value = t('courses.editor.download_pdf_error');
+  } finally {
+    downloadingPdf.value = false;
+  }
+}
+
 function isChapterCollapsed(chapterId) {
   return collapsedChapterIds.value.has(chapterId);
 }
@@ -445,13 +463,27 @@ const lessonCount = computed(() => (
             </span>
           </p>
         </div>
-        <StudioButton
-          variant="primary"
-          :disabled="course.isPublished || publishing"
-          @click="publish"
-        >
-          {{ publishing ? $t('courses.editor.publishing') : $t('courses.editor.publish') }}
-        </StudioButton>
+        <div class="studio-topbar__actions">
+          <StudioButton
+            :disabled="publishing || downloadingPdf"
+            :aria-busy="downloadingPdf"
+            @click="downloadPdf"
+          >
+            <FileDown
+              :size="16"
+              aria-hidden="true"
+            />
+            {{ downloadingPdf ? $t('courses.editor.preparing_pdf') : $t('courses.editor.preview_pdf') }}
+          </StudioButton>
+
+          <StudioButton
+            variant="primary"
+            :disabled="course.isPublished || publishing"
+            @click="publish"
+          >
+            {{ publishing ? $t('courses.editor.publishing') : $t('courses.editor.publish') }}
+          </StudioButton>
+        </div>
       </header>
 
       <div
@@ -834,6 +866,13 @@ const lessonCount = computed(() => (
   margin-bottom: 1.5rem;
   padding-bottom: 1.25rem;
   border-bottom: 1px solid var(--color-border-subtle);
+}
+
+.studio-topbar__actions {
+  display: flex;
+  flex-shrink: 0;
+  align-items: center;
+  gap: 0.6rem;
 }
 
 .studio-topbar__eyebrow {

@@ -21,6 +21,7 @@ public class EndpointGroupDiscoveryTests
 
         Assert.Contains(typeof(ProfileEndpoints), groups);
         Assert.Contains(typeof(CourseEndpoints), groups);
+        Assert.Contains(typeof(CourseExportEndpoints), groups);
         Assert.Contains(typeof(EnrollmentEndpoints), groups);
         Assert.Contains(typeof(AdminUserEndpoints), groups);
         Assert.Contains(typeof(AdminCategoryEndpoints), groups);

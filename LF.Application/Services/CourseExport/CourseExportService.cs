@@ -8,6 +8,7 @@ using LF.Application.Common.Interfaces;
 using LF.Application.ModelDto.Course;
 using LF.Application.ModelDto.CourseExport;
 using LF.Application.ModelDto.Enrollment;
+using LF.Application.Services.CourseAuthoring;
 using LF.Application.Services.EnrollmentLearning;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
@@ -18,6 +19,7 @@ namespace LF.Application.Services.CourseExport;
 internal sealed class CourseExportService(
     ILogger<CourseExportService> logger,
     IEnrollmentLearningService enrollmentLearningService,
+    ICourseAuthoringService courseAuthoringService,
     IAppDbContext dbContext,
     [FromKeyedServices("storage")] IFileStorageService fileStorageService,
     ICoursePdfRenderer pdfRenderer,
@@ -36,6 +38,7 @@ internal sealed class CourseExportService(
 
     private readonly ILogger<CourseExportService> _logger = logger;
     private readonly IEnrollmentLearningService _enrollmentLearningService = enrollmentLearningService;
+    private readonly ICourseAuthoringService _courseAuthoringService = courseAuthoringService;
     private readonly IAppDbContext _dbContext = dbContext;
     private readonly IFileStorageService _fileStorageService = fileStorageService;
     private readonly ICoursePdfRenderer _pdfRenderer = pdfRenderer;
@@ -54,27 +57,79 @@ internal sealed class CourseExportService(
         if (enrollment.IsCourseUnavailable)
             throw new CourseUnavailableException("The course is no longer available.");
 
-        var exportedAt = _timeProvider.GetUtcNow();
-        var labels = CreateLabels(UserLanguage.OrDefault(language), exportedAt);
+        var chapters = await BuildChaptersAsync(enrollment.Chapters.Select(ToSource), ct);
+        var document = CreateDocument(enrollment.CourseTitle, enrollment.CourseDescription, chapters,
+            await GetStudentNameAsync(actingUserId, ct), null, language);
 
-        var chapters = new List<DocumentChapter>(enrollment.Chapters.Count);
-        foreach (var chapter in enrollment.Chapters.OrderBy(c => c.SortOrder))
+        var file = await RenderPdfAsync(document, ct);
+        _logger.LogInformation("CourseExportService::ExportEnrollmentPdfAsync: rendered EnrollmentId={EnrollmentId} SizeBytes={SizeBytes}",
+            enrollmentId, file.Content.Length);
+
+        return file;
+    }
+
+    public async Task<CourseExportFileDto?> ExportCoursePdfAsync(int courseId, int actingUserId, bool isAdmin, string? language, CancellationToken ct)
+    {
+        _logger.LogInformation("CourseExportService::ExportCoursePdfAsync: called with CourseId={CourseId} ActingUserId={ActingUserId} Language={Language}",
+            courseId, actingUserId, language);
+
+        // Same gate as the content editor: the creator or an admin. Unlike the student export this is not
+        // limited to published courses, because an author can never enroll in their own course.
+        var course = await _courseAuthoringService.GetCourseAsync(courseId, actingUserId, isAdmin);
+        if (course is null)
+            return null;
+
+        // Marked on every page so a copy shared before publication is not mistaken for the final one.
+        var chapters = await BuildChaptersAsync(course.Chapters.Select(ToSource), ct);
+        var document = CreateDocument(course.Title, course.Description, chapters, string.Empty,
+            course.IsPublished ? null : CreateWatermark(language), language);
+
+        var file = await RenderPdfAsync(document, ct);
+        _logger.LogInformation("CourseExportService::ExportCoursePdfAsync: rendered CourseId={CourseId} SizeBytes={SizeBytes}",
+            courseId, file.Content.Length);
+
+        return file;
+    }
+
+    // The authoring and enrollment DTOs differ only in their wrapper types; both exports read lessons alike.
+    private sealed record LessonSource(string Title, int SortOrder, string Content, IReadOnlyList<LessonPartDto> Parts);
+
+    private sealed record ChapterSource(string Title, int SortOrder, IReadOnlyList<LessonSource> Lessons);
+
+    private static ChapterSource ToSource(EnrollmentChapterDto chapter) =>
+        new(chapter.Title, chapter.SortOrder, [.. chapter.Lessons.Select(l => new LessonSource(l.Title, l.SortOrder, l.Content, l.Parts))]);
+
+    private static ChapterSource ToSource(ChapterDto chapter) =>
+        new(chapter.Title, chapter.SortOrder, [.. chapter.Lessons.Select(l => new LessonSource(l.Title, l.SortOrder, l.Content, l.Parts))]);
+
+    private async Task<IReadOnlyList<DocumentChapter>> BuildChaptersAsync(IEnumerable<ChapterSource> chapters, CancellationToken ct)
+    {
+        var documentChapters = new List<DocumentChapter>();
+        foreach (var chapter in chapters.OrderBy(c => c.SortOrder))
         {
             var lessons = new List<DocumentLesson>(chapter.Lessons.Count);
             foreach (var lesson in chapter.Lessons.OrderBy(l => l.SortOrder))
                 lessons.Add(new DocumentLesson(lesson.Title, await BuildLessonBlocksAsync(lesson, ct)));
 
-            chapters.Add(new DocumentChapter(chapter.Title, lessons));
+            documentChapters.Add(new DocumentChapter(chapter.Title, lessons));
         }
 
-        var document = new CourseDocument(
-            enrollment.CourseTitle,
-            LessonHtmlBlockParser.Parse(enrollment.CourseDescription),
-            await GetStudentNameAsync(actingUserId, ct),
-            exportedAt,
-            labels,
-            chapters);
+        return documentChapters;
+    }
 
+    private CourseDocument CreateDocument(string title, string description, IReadOnlyList<DocumentChapter> chapters,
+        string studentName, string? watermark, string? language)
+    {
+        var exportedAt = _timeProvider.GetUtcNow();
+        return new CourseDocument(title, LessonHtmlBlockParser.Parse(description), studentName, exportedAt,
+            CreateLabels(UserLanguage.OrDefault(language), exportedAt), chapters, watermark);
+    }
+
+    private static string CreateWatermark(string? language) =>
+        UserLanguage.OrDefault(language) == UserLanguage.English ? "Draft" : "Черновик";
+
+    private async Task<CourseExportFileDto> RenderPdfAsync(CourseDocument document, CancellationToken ct)
+    {
         byte[] content;
         await RenderGate.WaitAsync(ct);
         try
@@ -89,13 +144,10 @@ internal sealed class CourseExportService(
             RenderGate.Release();
         }
 
-        _logger.LogInformation("CourseExportService::ExportEnrollmentPdfAsync: rendered EnrollmentId={EnrollmentId} SizeBytes={SizeBytes}",
-            enrollmentId, content.Length);
-
-        return new CourseExportFileDto(content, ToFileName(enrollment.CourseTitle));
+        return new CourseExportFileDto(content, ToFileName(document.Title));
     }
 
-    private async Task<IReadOnlyList<DocumentBlock>> BuildLessonBlocksAsync(EnrollmentLessonDto lesson, CancellationToken ct)
+    private async Task<IReadOnlyList<DocumentBlock>> BuildLessonBlocksAsync(LessonSource lesson, CancellationToken ct)
     {
         // Lessons authored before parts existed keep their body in Content.
         if (lesson.Parts.Count == 0)

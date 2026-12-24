@@ -21,9 +21,10 @@ vi.mock('@/services/courseService', () => ({
   removeLesson: vi.fn(),
   publishCourse: vi.fn(),
   updateCourse: vi.fn(),
+  downloadCoursePreviewPdf: vi.fn(),
 }));
 
-import { fetchCourse, updateCourse } from '@/services/courseService';
+import { downloadCoursePreviewPdf, fetchCourse, updateCourse } from '@/services/courseService';
 import { renderComponent } from '@/test/renderComponent';
 import CourseEditorView from '@/views/courses/CourseEditorView.vue';
 
@@ -144,5 +145,27 @@ describe('CourseEditorView', () => {
     expect(await screen.findByRole('heading', { level: 1, name: 'Async in C#' })).toBeInTheDocument();
     expect(screen.queryByRole('button', { name: 'Async in C#' })).not.toBeInTheDocument();
     expect(screen.queryByRole('textbox', { name: 'Title' })).not.toBeInTheDocument();
+  });
+
+  it('downloads a PDF preview of the draft in the current locale', async () => {
+    downloadCoursePreviewPdf.mockResolvedValue();
+    const user = userEvent.setup();
+    renderEditor();
+
+    await user.click(await screen.findByRole('button', { name: 'Preview PDF' }));
+
+    expect(downloadCoursePreviewPdf).toHaveBeenCalledWith(5, 'en');
+  });
+
+  it('shows an error when the PDF preview cannot be prepared', async () => {
+    downloadCoursePreviewPdf.mockRejectedValue(new Error('boom'));
+    const user = userEvent.setup();
+    renderEditor();
+
+    await user.click(await screen.findByRole('button', { name: 'Preview PDF' }));
+
+    expect(await screen.findByRole('alert')).toHaveTextContent(
+      'Could not prepare the PDF. Please try again.',
+    );
   });
 });

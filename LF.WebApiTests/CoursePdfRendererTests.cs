@@ -87,4 +87,23 @@ public class CoursePdfRendererTests
         // Assert
         Assert.StartsWith("%PDF", Encoding.ASCII.GetString(pdf, 0, 4));
     }
+
+    [Fact]
+    public void Render_WatermarkedDraft_ProducesPdf()
+    {
+        // Arrange
+        var renderer = CreateRenderer();
+        var document = Document(new ParagraphBlock([new TextRun("текст")]));
+        var draft = document with { Watermark = "Черновик" };
+
+        // Act
+        var pdf = renderer.Render(draft);
+        var plain = renderer.Render(document);
+
+        // Assert
+        Assert.StartsWith("%PDF", Encoding.ASCII.GetString(pdf, 0, 4));
+        // Content streams are compressed, so the watermark can't be read back; its extra text
+        // operators are the only thing that makes the draft larger than the identical clean export.
+        Assert.True(pdf.Length > plain.Length);
+    }
 }
