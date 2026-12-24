@@ -138,6 +138,7 @@ public sealed class CourseEndpoints : IEndpointGroup
 
 - **Course PDF export** — `GET /api/enrollments/{id}/export/pdf?lang=ru|en` (button in `CourseLearnView`), owned by **LF.WebApi**.
   - `CourseExportService` (`LF.Application/Services/CourseExport/`) reuses `IEnrollmentLearningService.GetEnrollmentAsync`, so access rules match the learn view. An unpublished course is rejected with `CourseUnavailableException`, which maps to 409.
+  - `GET /api/courses/{id}/export/pdf?lang=ru|en` (`CourseExportEndpoints`, "Preview PDF" button in `CourseEditorView`) is the author's preview. `ExportCoursePdfAsync` loads the course through `ICourseAuthoringService.GetCourseAsync`, so the creator-or-admin rule of the content editor applies (assigned instructors get 403). It works for published and unpublished courses alike (a creator cannot enroll in their own course), has no "Prepared for" line, and is watermarked "Draft" on every page while unpublished (`CourseDocument.Watermark`).
   - The service builds a framework-free `CourseDocument` (`LF.Application/Common/Documents/`). `LessonHtmlBlockParser` turns sanitized lesson HTML into blocks; remote `<img>` sources are never fetched.
   - The PDF contains text and Image parts only. Video, audio, files and quiz parts are left out.
   - `ICoursePdfRenderer` is implemented by `QuestPdfCourseRenderer` in `LF.Infrastructure/Services/Documents/`, registered via `AddInfrastructurePdf()` (WebApi only).

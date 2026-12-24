@@ -5,6 +5,7 @@ vi.mock('@/services/api', () => ({
 }));
 
 import api from '@/services/api';
+import { PDF_OBJECT_URL_TTL_MS } from '@/services/enrollmentService';
 import {
   fetchCategories,
   fetchCourses,
@@ -23,6 +24,7 @@ import {
   removeLesson,
   removeChapter,
   publishCourse,
+  downloadCoursePreviewPdf,
 } from '@/services/courseService';
 
 describe('courseService', () => {
@@ -109,5 +111,52 @@ describe('courseService', () => {
     await expect(fetchCourseCoverImageObjectUrl(5)).resolves.toBe('blob:cover');
     expect(api.get).toHaveBeenCalledWith('/courses/5/cover/image', { responseType: 'blob' });
     expect(URL.createObjectURL).toHaveBeenCalledWith(blob);
+  });
+
+  describe('downloadCoursePreviewPdf', () => {
+    it('requests the author PDF as a blob and saves it under the server file name', async () => {
+      api.get.mockResolvedValue({
+        data: new Blob(['%PDF']),
+        headers: {
+          'content-disposition': "attachment; filename=course.pdf; filename*=UTF-8''%D0%A7%D0%B5%D1%80%D0%BD%D0%BE%D0%B2%D0%B8%D0%BA.pdf",
+        },
+      });
+      vi.spyOn(URL, 'revokeObjectURL').mockImplementation(() => {});
+      let savedAs;
+      vi.spyOn(HTMLAnchorElement.prototype, 'click').mockImplementation(function () {
+        savedAs = this.download;
+      });
+
+      vi.useFakeTimers();
+      try {
+        await downloadCoursePreviewPdf(5, 'ru');
+
+        expect(api.get).toHaveBeenCalledWith('/courses/5/export/pdf', { params: { lang: 'ru' }, responseType: 'blob' });
+        expect(savedAs).toBe('Черновик.pdf');
+
+        // The blob must outlive click() long enough for the browser to start the download.
+        vi.advanceTimersByTime(PDF_OBJECT_URL_TTL_MS - 1);
+        expect(URL.revokeObjectURL).not.toHaveBeenCalled();
+        vi.advanceTimersByTime(1);
+        expect(URL.revokeObjectURL).toHaveBeenCalledWith('blob:cover');
+      } finally {
+        vi.useRealTimers();
+      }
+    });
+
+    it('omits the language when none is given', async () => {
+      api.get.mockResolvedValue({ data: new Blob(['%PDF']), headers: {} });
+      vi.spyOn(URL, 'revokeObjectURL').mockImplementation(() => {});
+      vi.spyOn(HTMLAnchorElement.prototype, 'click').mockImplementation(() => {});
+
+      vi.useFakeTimers();
+      try {
+        await downloadCoursePreviewPdf(5);
+
+        expect(api.get).toHaveBeenCalledWith('/courses/5/export/pdf', { params: { lang: undefined }, responseType: 'blob' });
+      } finally {
+        vi.useRealTimers();
+      }
+    });
   });
 });

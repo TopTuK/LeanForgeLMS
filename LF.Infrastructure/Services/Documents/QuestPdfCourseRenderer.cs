@@ -149,11 +149,30 @@ internal sealed class QuestPdfCourseRenderer : ICoursePdfRenderer
         page.DefaultTextStyle(x => x.FontFamily(QuestPdfSetup.BodyFont).FontSize(11).LineHeight(1.4f).FontColor(Colors.Grey.Darken4));
     }
 
+    // No font of its own: the page's default style applies, so the watermark uses the embedded font.
+    private static void ComposeWatermark(PageDescriptor page, string? text)
+    {
+        if (string.IsNullOrEmpty(text))
+            return;
+
+        // The Foreground layer covers the whole page, and Rotate turns its content around that
+        // content's own center, so the text ends up centered on the page.
+        page.Foreground()
+            .AlignMiddle()
+            .AlignCenter()
+            .Rotate(-45)
+            .Text(text)
+            .FontSize(72)
+            .SemiBold()
+            .FontColor(Colors.Grey.Lighten2);
+    }
+
     private static void ComposeCover(IDocumentContainer container, CourseDocument document, Dictionary<ImageBlock, PdfImage> images)
     {
         container.Page(page =>
         {
             ConfigurePage(page);
+            ComposeWatermark(page, document.Watermark);
 
             page.Content().AlignMiddle().Column(column =>
             {
@@ -189,6 +208,7 @@ internal sealed class QuestPdfCourseRenderer : ICoursePdfRenderer
         container.Page(page =>
         {
             ConfigurePage(page);
+            ComposeWatermark(page, document.Watermark);
 
             page.Header().PaddingBottom(10).Text(document.Title).FontSize(9).FontColor(Colors.Grey.Medium);
 

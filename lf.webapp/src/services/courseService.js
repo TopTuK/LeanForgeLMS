@@ -1,4 +1,5 @@
 import api from '@/services/api';
+import { PDF_OBJECT_URL_TTL_MS, fileNameFromDisposition } from '@/services/enrollmentService';
 
 export const fetchCategories = () => api.get('/courses/categories').then((r) => r.data);
 
@@ -63,3 +64,25 @@ export const removeLesson = (courseId, chapterId, lessonId) =>
   api.delete(`/courses/${courseId}/chapters/${chapterId}/lessons/${lessonId}`).then((r) => r.data);
 
 export const publishCourse = (courseId) => api.post(`/courses/${courseId}/publish`).then((r) => r.data);
+
+// The author's preview PDF: the whole course, published or not, saved through a blob anchor for the
+// same reason as the student download in enrollmentService.
+export const downloadCoursePreviewPdf = async (courseId, lang) => {
+  const response = await api.get(`/courses/${courseId}/export/pdf`, {
+    params: { lang: lang || undefined },
+    responseType: 'blob',
+  });
+
+  const objectUrl = URL.createObjectURL(response.data);
+  try {
+    const anchor = document.createElement('a');
+    anchor.href = objectUrl;
+    anchor.download = fileNameFromDisposition(response.headers['content-disposition'], 'course.pdf');
+    document.body.appendChild(anchor);
+    anchor.click();
+    anchor.remove();
+  } finally {
+    // click() only queues the download; revoking right away can abort it in some browsers.
+    setTimeout(() => URL.revokeObjectURL(objectUrl), PDF_OBJECT_URL_TTL_MS);
+  }
+};
